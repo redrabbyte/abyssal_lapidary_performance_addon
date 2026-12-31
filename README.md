@@ -25,8 +25,6 @@ Use the [settings page](https://redrabbyte.github.io/abyssal_lapidary_performanc
 - `perf_addon.ini` for the add-on
 - `Engine.ini` for the unmodified game (engine settings only)
 
-`shader_short_materials` has no effect in public builds: its shaders are derived from the game's and are not distributed.
-
 ## Install prebuilt
 
 1. Download [`abyssal_lapidary_performance_addon.zip`](https://github.com/redrabbyte/abyssal_lapidary_performance_addon/releases/latest/download/abyssal_lapidary_performance_addon.zip) from the [latest release](https://github.com/redrabbyte/abyssal_lapidary_performance_addon/releases/latest).
