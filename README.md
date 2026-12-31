@@ -29,9 +29,7 @@ Use the [settings page](https://redrabbyte.github.io/abyssal_lapidary_performanc
 
 ## Install prebuilt
 
-There is no release yet. Prebuilt files are artifacts of the [build workflow](https://github.com/redrabbyte/abyssal_lapidary_performance_addon/actions/workflows/build.yml).
-
-1. Open the latest successful run on `main` and download the artifact `abyssal_lapidary_performance_addon` (requires a GitHub login; artifacts expire).
+1. Download [`abyssal_lapidary_performance_addon.zip`](https://github.com/redrabbyte/abyssal_lapidary_performance_addon/releases/latest/download/abyssal_lapidary_performance_addon.zip) from the [latest release](https://github.com/redrabbyte/abyssal_lapidary_performance_addon/releases/latest).
 2. Close the game.
 3. Extract `d3d11.dll` and `perf_addon\` into the folder of `GCMC-Win64-Shipping.exe`, by default:
    ```
