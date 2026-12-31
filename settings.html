@@ -1,0 +1,1220 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Abyssal Lapidary performance settings</title>
+
+<!--
+  This page makes the settings file (perf_addon.ini) of the performance add-on. It works offline and sends nothing anywhere.
+
+  The page has three parts:
+    1. Styles
+    2. The visible page. The list of options is empty here and is filled in by the script.
+    3. The script:  OPTIONS     what can be set, with all texts and measurements
+                    SETTINGS    the current choices
+                    PAGE        shows the options and reacts to clicks
+                    FILE        saves the settings, as a new file or into one you choose, or the engine settings as Engine.ini
+-->
+
+<style>
+  :root {
+    color-scheme: light dark;
+    --background: light-dark(#eef1f3, #11181c);
+    --panel:      light-dark(#ffffff, #1a2328);
+    --inside:     light-dark(#f5f7f8, #151d21);
+    --line:       light-dark(#d3dade, #303d44);
+    --tag:        light-dark(#e6ecee, #27343a);
+    --text:       light-dark(#1a262d, #e4ebee);
+    --soft-text:  light-dark(#55666f, #9fb0b8);
+    --accent:     light-dark(#0b6b74, #58c4c9);
+    --on-accent:  light-dark(#ffffff, #0c1a1c);
+    --switching:  light-dark(#8a4b00, #f0b065);
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0 auto; padding: 0 28px 48px; max-width: 1280px; min-width: 1000px; background: var(--background); color: var(--text); font: 16px/1.5 "Segoe UI", system-ui, sans-serif; }
+  h1 { font-size: 1.35rem; margin: 24px 0 0; }
+  h2, h3 { font-size: 1rem; font-weight: 600; margin: 0; }
+  h3 { font-weight: 500; }
+  p { margin: 0; }
+  small { font-size: .84rem; font-weight: 400; color: var(--soft-text); }
+  code { font-family: Consolas, monospace; }
+  button, input, select { font: inherit; color: inherit; }
+  button { background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 5px 12px; cursor: pointer; }
+  button:hover { background: var(--tag); }
+  button.main, button.chosen { background: var(--accent); border-color: var(--accent); color: var(--on-accent); font-weight: 600; }
+  button:disabled { opacity: .5; cursor: not-allowed; }
+  input[type=number] { width: 6em; padding: 4px 8px; background: var(--panel); border: 1px solid var(--line); border-radius: 5px; }
+  select { padding: 2px 6px; background: var(--panel); border: 1px solid var(--line); border-radius: 5px; }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  [hidden] { display: none !important; }
+
+  /* The bar at the top: estimate, presets, Save */
+  #top { position: sticky; top: 0; z-index: 1; padding: 14px 0; background: var(--background); border-bottom: 1px solid var(--line); }
+  #top > div { display: grid; grid-template-columns: 290px 1fr auto; gap: 32px; align-items: center; }
+  #speed { display: block; margin-bottom: 4px; font-size: 2.6rem; font-weight: 650; line-height: 1; }
+  #speed-note { line-height: 1.4; margin-top: 6px; }
+  #save-buttons { display: grid; gap: 8px; }
+  #save { padding: 12px 34px; }
+  #save-buttons > div { display: flex; gap: 8px; align-items: center; }
+  #engine-file-info { width: 26px; height: 26px; padding: 0; border-radius: 50%; font: italic 600 1rem/1 Georgia, serif; }
+  #engine-file-info[aria-expanded="true"] { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+  #presets span { color: var(--soft-text); }
+  .extra { display: block; margin-top: 8px; }
+  #message:not(:empty) { margin-top: 10px; }
+
+  /* The box about saving into a file directly, and the one about Engine.ini that unfolds in the bar at the top */
+  #direct, #engine-file { margin: 16px 0; padding: 14px 18px; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; }
+  #direct { padding: 10px 14px; }
+  #direct > summary { display: flex; padding: 0; color: var(--soft-text); }
+  #direct > summary:hover span { text-decoration: underline; }
+  #direct button { order: -1; color: var(--text); }      /* before the arrow */
+  #direct > div { margin-top: 12px; }
+  #direct ol, #engine-file ol { margin: 6px 0 12px; padding-left: 1.4em; }
+
+  /* The options: a group is a <details>, and so is each option in it */
+  .group { margin-bottom: 8px; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; }
+  .option { border-top: 1px solid var(--line); background: var(--inside); }
+  summary { display: grid; grid-template-columns: 10px 1fr 96px 270px 190px 200px; gap: 12px; align-items: center; padding: 8px 14px; cursor: pointer; }
+  summary::before { content: "\203A"; font-size: 1.3rem; line-height: 1; color: var(--soft-text); }
+  details[open] > summary::before { transform: rotate(90deg); }
+  .option summary { padding-left: 36px; }
+  .group-text { padding: 12px 36px; background: var(--inside); border-top: 1px solid var(--line); }
+  .option-text { display: grid; grid-template-columns: 1fr 1fr; gap: 44px; padding: 4px 14px 18px 58px; }
+  .option-text table { font-size: .9rem; border-spacing: 0; }
+  .option-text td { vertical-align: top; padding: 0 16px 4px 0; }
+  .option-text td:first-child { color: var(--soft-text); white-space: nowrap; }
+  .places { margin: 4px 0; border-spacing: 0; }
+  .places th { padding: 0 12px 0 0; font-weight: 400; color: var(--soft-text); text-align: right; white-space: nowrap; }
+  .places td { padding: 0 12px 0 0; }
+  .places td + td { text-align: right; }
+  .numbers { grid-column: 2 / -1; display: flex; gap: 28px; font-size: .9rem; }
+  .tag { display: inline-block; margin: 1px 3px 1px 0; padding: 0 7px; background: var(--tag); border-radius: 4px; font-size: .8rem; }
+  .restart, .label { color: var(--switching); }
+  .option-text p + p, #notes p + p, #notes table + p { margin-top: 8px; }
+  .saves { text-align: right; }
+  .warning { display: block; color: var(--switching); font-size: .84rem; }
+  .not-working .saves { text-decoration: line-through; }
+  .states { display: flex; justify-content: flex-end; }
+  .states button { border-radius: 0; }
+  .states button.chosen[data-state="2"] { background: var(--switching); border-color: var(--switching); }
+
+  #notes { display: grid; grid-template-columns: 1fr 1fr; gap: 28px 44px; margin-top: 26px; color: var(--soft-text); font-size: .92rem; }
+</style>
+</head>
+
+<body>
+  <h1>Abyssal Lapidary performance settings</h1>
+  <p>Choose what the performance add-on does, then save the settings file for the game. It only works while the game runs in DirectX 11 mode.</p>
+
+  <div id="top">
+    <div>
+      <div>
+        <span id="speed"></span> estimated frame rate
+        <p id="speed-explains"></p>
+        <p id="speed-total"></p>
+        <label class="extra">at <select id="resolution"></select> 3D resolution <small>(game menu)</small></label>
+        <p id="speed-note"><small>Compared with the add-on doing nothing, measured in <span class="place-count"></span> places in the game. <span id="speed-off"></span></small></p>
+      </div>
+      <div>
+        <div id="presets"></div>
+        <label class="extra"><input type="checkbox" id="cpu" checked> Include CPU optimizations <small>Speeds up the game only if the processor is also a bottleneck.</small></label>
+        <label class="extra"><input type="checkbox" id="keep-look"> (Almost) no visual difference <small>Turns off every optimization that makes the picture worse.</small></label>
+        <label class="extra"><input type="checkbox" id="crash-fixes"> Crash fixes <small>Against freezes and crashes on the Intel HD 4400. They don't make the game faster.</small></label>
+      </div>
+      <div id="save-buttons">
+        <button id="save" class="main">Save</button>
+        <div><button id="save-engine-file">Save Engine.ini</button> <button id="engine-file-info" title="What is this file for?" aria-label="About Engine.ini" aria-expanded="false" aria-controls="engine-file">i</button></div>
+      </div>
+    </div>
+    <p id="message" role="status"></p>
+  </div>
+
+  <section id="engine-file" hidden>
+    <h2>Engine settings without the add-on</h2>
+    <p>Unreal Engine can read most of the engine settings from a file of its own, so they work without the add-on. This file contains those that are on below, except "Skip hidden objects": the game turns that off again while it runs, and only the add-on can prevent it. Set the graphics options in the game's menu to Low as well.</p>
+    <ol>
+      <li>Close the game. Press "Save Engine.ini" and move the downloaded <code>Engine.ini</code> to <code>%LOCALAPPDATA%\GCMC\Saved\Config\Windows</code> (paste that into the address bar of a folder window). If there already is an <code>Engine.ini</code>, add the new lines to it instead.</li>
+      <li>Right-click the file, choose Properties and tick "Read-only". Otherwise the game deletes it.</li>
+      <li>Start the game. These settings now win over the game's menu; changes need a restart. To undo it, delete the file.</li>
+    </ol>
+    <p><strong>With the add-on you don't need this file. Don't use both:</strong> an engine setting turned off in the add-on would then still come from <code>Engine.ini</code>.</p>
+    <p><small id="engine-file-count"></small></p>
+  </section>
+
+  <!-- Hidden in browsers that can't change files (see "FILE" in the script) -->
+  <details id="direct">
+    <summary><button id="choose-file">Choose settings file</button> <span>Save into your settings file directly: how it works</span></summary>
+    <div>
+      <p>Choose your settings file, and Save writes into it instead of downloading a new one. Browsers don't allow that for files below <code>Program Files</code>, where Steam usually installs games. If your game is there, move the settings to another folder first:</p>
+      <ol>
+        <li>Press Save and move the downloaded <code>perf_addon.ini</code> to a folder of your own, such as Documents.</li>
+        <li>Hold Shift, right-click the moved file and choose "Copy as path".</li>
+        <li>In the game folder, open <code>GCMC\Binaries\Win64\perf_addon\perf_addon.ini</code> with Notepad, paste the path after <code>settings_file=</code> (with or without quotes) and save. The game now reads the moved file.</li>
+      </ol>
+    </div>
+  </details>
+
+  <div id="groups"></div>
+
+  <div id="notes">
+    <section>
+      <h2>The first start</h2>
+      <p>Some of the add-on's quicker graphics programs are built on your computer, out of the game's own ones. This happens in the background when an option first needs them: about 20 seconds for "Quick cut gems", about a second for everything else (measured on a slow processor from 2013). You can play meanwhile; until a program is ready, the game uses its own, so cut gems are still slow for that long.</p>
+      <p>The results are kept. They are only built again when an update of the game or the add-on changed something they are made from.</p>
+    </section>
+    <section>
+      <h2>Switch</h2>
+      <p>An option set to Switch turns itself on and off while you play, with a label in the corner, so you can compare. Everything set to Switch changes at the same time.</p>
+      <label>Change every <input type="number" data-number="toggle_seconds" min="1" max="600"> seconds</label>
+    </section>
+    <section>
+      <h2>Changes while you play</h2>
+      <p>The game looks at the settings file every few seconds. When something has changed, it is used at once, and "config reloaded" appears in the top right corner for 2 seconds.</p>
+      <label>Look every <input type="number" data-number="settings_reload_seconds" min="0" max="600"> seconds</label>
+      <p>With 0 the file is only read when the game starts. Going back from 0 needs a restart.</p>
+    </section>
+    <section>
+      <h2>How the estimate works</h2>
+      <p>All options were measured together in <span class="place-count"></span> places in the game (<span id="place-names"></span>), on an Intel HD Graphics 4400, with the game at 1280x720, the 3D resolution at 60% (768x432) and the quality settings at Low. Other devices will differ.</p>
+      <p>For each place the page adds up the time of the graphics chip and of the processor per frame with the options that are on; the slower one sets the pace. What an option saves depends on what else is on, so all numbers change with your choices. Each number is what you would lose by turning that option or group off. When two groups avoid the same work, turning one off loses little, because the other still avoids it: that part is listed as "shared", and the total at the top counts it once. A range goes from the place with the smallest gain to the one with the largest; "about" is the average where the places hardly differ; "under" means that the result is smaller than the uncertainty of the measurement.</p>
+      <p>Estimated time per frame in each place, with everything off and with the options you have turned on above. With nothing turned on, both are the same. The same saving counts for more where a frame is short to begin with:</p>
+      <table class="places" id="place-frames"></table>
+      <p>For a higher resolution the times are converted: measured at 60, 80 and 100% in the far view for the largest options, assumed for the others (work per pixel grows with the pixels, work per object doesn't).</p>
+      <p>Higher quality settings aren't part of the estimate. At 60% resolution a frame in the far view then takes longer: with everything on about 51 ms more at Medium (partly calculated) and 55 ms more at High, without the add-on 72 and 75 ms more.</p>
+    </section>
+  </div>
+
+<!-- The settings file with everything on. The script only changes the numbers in it. It is a copy of perf_addon.ini in this folder, put here by tracer\page.py. -->
+<script type="text/plain" id="template">
+; Settings of the performance add-on for Abyssal Lapidary. Changes are used while the game runs. settings.html makes this file by mouse click.
+;
+; Every option:  0 = off, the game's own way   1 = on   2 = switches between the two every toggle_seconds, while all others stay as set, with a label in the top right corner.
+; Several options with 2 switch together. Options with the same first word belong together. Longer names below an option (_shaders, _every_nth_frame, ...) say how it works when it is on.
+; The long numbers are shaders of the game; after a game update they may no longer fit, then the option does nothing.
+[perf_addon]
+; Use another settings file instead of this one: its full path, for example D:\Settings\perf_addon.ini. Then only that one counts. Empty, or no such file: this one.
+; settings.html can change a file directly, but browsers don't allow that below Program Files.
+settings_file=
+
+toggle_seconds=5
+; look every so many seconds whether this file has changed, and use the changes at once. 0: read it only when the game starts
+settings_reload_seconds=5
+
+; --- freeze_: crash fixes, against freezes of the graphics chip. Leave this as it is. Only 0 or 1 ---
+; send work to the chip in portions and watch whether it gets stuck
+freeze_monitor=1
+freeze_monitor_jobs_per_portion=200
+freeze_monitor_stuck_after_ms=1500
+; turn off an effect that got the chip stuck, and note it here as freeze_auto_block_shaders
+freeze_auto_block=1
+; never draw the particles that froze the chip (glow, shimmer, rock chips); the list has their numbers at Low, the versions for other quality levels are left out with them
+freeze_block_particles=1
+freeze_block_particles_shaders=15544c37dfb647b8, 3b75dc19ffdc1919, c2323050f889c86e, 233e1c7b3d1c8187
+
+; --- visual_: less to draw, you may see a difference ---
+; no smoke
+visual_hide_smoke=1
+visual_hide_smoke_shaders=c4ecb5e37d52d5bc, f1c7fc775628fe51, a371b1dfab742901, 131053509809ebfe
+; no fine dust, and no calculation for it
+visual_hide_dust=1
+visual_hide_dust_shaders=c3f2ca139fb9a1f7, 6b5018b5b954b377
+; second views (pictures of these sizes) are redrawn only in every Nth frame
+visual_second_view_less_often=1
+visual_second_view_every_nth_frame=4
+visual_second_view_sizes=1024, 256
+
+; --- light_: same light with less work ---
+; all lights in one pass over the picture instead of one by one
+light_all_in_one_pass=1
+light_all_in_one_pass_shader=1dd621847dbc0b1f
+; the same for rectangular lamps, and also while special surfaces are in view (both need light_all_in_one_pass)
+light_rect_lamps_in_one_pass=1
+light_special_surfaces_in_one_pass=1
+; shorter shader for reflections and sky light (needs light_all_in_one_pass)
+light_quick_reflections=1
+; calculated less often while nothing of it can be seen
+light_sun_only_when_visible=1
+light_sky_only_when_visible=1
+light_glass_only_when_visible=1
+
+; --- hidden_: don't draw what can't be seen ---
+; fewer tests for hidden objects (needs engine_skip_hidden_objects): hidden objects in groups, visible ones only in every Nth frame
+hidden_fewer_tests=1
+hidden_fewer_tests_group_size=8
+hidden_fewer_tests_every_nth_frame=4
+; draws that are completely transparent
+hidden_skip_invisible_draws=1
+
+; --- model_: same models with less work ---
+; quicker bending of moving models, and none for those that aren't drawn
+model_quick_animation=1
+; work out the place of an object once instead of for each of its points
+model_place_once=1
+; draw equal loose stones in one go (needs model_place_once)
+model_merge_equal_stones=1
+model_merge_equal_stones_shaders=5e94b2cbbe879580, 57ddf003925cc0b9, c7200f82716d7c17
+
+; --- shader_: same surfaces with shorter programs ---
+; cut gems
+shader_quick_cut_gems=1
+; common materials; only with the folder material_shaders, otherwise it is off by itself
+shader_short_materials=1
+; the outline round marked objects
+shader_quick_outline=1
+shader_quick_outline_shaders=8c76b8d80724027b
+; rough stones in the depth pass
+shader_plain_stone_depth=1
+
+; --- pass_: leave out steps whose result nobody uses ---
+; full-screen passes that only copy the picture
+pass_skip_copies=1
+; the picture of movements
+pass_skip_motion_picture=1
+; the depth pyramid
+pass_skip_depth_pyramid=1
+
+; --- data_: quicker ways round a slow graphics driver ---
+; sending data to the chip
+data_quick_upload=1
+; clearing buffers
+data_quick_clear=1
+
+; --- cpu_: less work for the processor. More frames only where the processor is the limit ---
+; use small settings buffers again instead of making new ones; in_place: 0 = the driver gives each buffer new memory, 1 = written in place
+cpu_reuse_settings_buffers=1
+cpu_reuse_settings_buffers_in_place=0
+; the same for buffers of the particles
+cpu_reuse_particle_buffers=1
+; answer the driver's question for the Windows version from memory
+cpu_remember_windows_version=1
+; one processor core only for the drawing thread
+cpu_own_core_for_drawing=1
+; no extra sending after each portion of freeze_monitor
+cpu_no_extra_flush=1
+
+; --- engine_: settings of Unreal Engine that the game's menu leaves on even at Low. They win over the menu; with 0 the menu counts. No Engine.ini is needed ---
+; where the engine's functions are: build, function. After a game update they are searched, which takes a moment at the start
+engine_address=2f99cbcf, 11fa660
+; don't draw objects hidden behind others: the engine's own test, which the game turns off (r.AllowOcclusionQueries)
+engine_skip_hidden_objects=1
+; simpler models sooner: 1 = as the game, higher = sooner (r.StaticMeshLODDistanceScale)
+engine_simpler_models=1
+engine_simpler_models_scale=8
+; no sharpening NVIDIA upscaler (r.NIS.Enable). It only runs with a 3D resolution below 100% and engine_no_antialiasing=1
+engine_no_nis_upscaler=1
+; no smoothing of edges (r.AntiAliasingMethod)
+engine_no_antialiasing=1
+; no glow round bright things (r.BloomQuality)
+engine_no_bloom=1
+; no 3D clouds (r.VolumetricCloud)
+engine_no_clouds=1
+; no fine shadows where things touch (r.ContactShadows)
+engine_no_contact_shadows=1
+; no soft shading from distance fields (r.DistanceFieldAO)
+engine_no_distance_field_shading=1
+; no Lumen reflections (r.ReflectionMethod)
+engine_no_lumen_reflections=1
+; no blur behind menus (Slate.AllowBackgroundBlurWidgets)
+engine_no_menu_blur=1
+; no log files about loading times (voxel.TimingTest.Enabled)
+engine_no_timing_log=1
+</script>
+
+<script>
+'use strict';
+
+// ==================== OPTIONS ====================
+
+// Measured places of the game. All numbers of the options in them, and the estimate, are calculated from this list. Each place has:
+//   name, kind   kind: 'near' (workbench and the like) or 'far' (walking, far views)
+//   measured     the options that were measured there
+//   gpu, cpu     milliseconds per frame of the graphics chip and of the drawing thread, as a list of [options, ms, uncertainty]. A line counts while all its options are on:
+//                the first one, without options, is the time with everything off; savings are negative; a line with two options says how much they get in each other's way
+//   unsure       per option, how far off its savings can be (2 sigma) while all others are on
+//   frame        how the frame time follows from the two (see frameMs)
+// MEASURED-BEGIN  written by "bench.py page", don't edit by hand
+const PLACES = [
+  {"name":"Far view","kind":"far","measured":["engine_no_antialiasing","engine_no_nis_upscaler","engine_simpler_models","engine_no_distance_field_shading","engine_no_lumen_reflections","engine_no_bloom","engine_no_clouds","engine_no_contact_shadows","engine_skip_hidden_objects","hidden_fewer_tests","hidden_skip_invisible_draws","model_place_once","model_quick_animation","model_merge_equal_stones","light_all_in_one_pass","light_rect_lamps_in_one_pass","light_special_surfaces_in_one_pass","light_quick_reflections","light_sun_only_when_visible","light_sky_only_when_visible","light_glass_only_when_visible","shader_quick_cut_gems","shader_short_materials","shader_quick_outline","shader_plain_stone_depth","pass_skip_copies","pass_skip_motion_picture","pass_skip_depth_pyramid","data_quick_upload","data_quick_clear","visual_hide_smoke","visual_hide_dust","visual_second_view_less_often","cpu_reuse_settings_buffers","cpu_reuse_particle_buffers","cpu_remember_windows_version","cpu_own_core_for_drawing","cpu_no_extra_flush"],"gpu":[[[],150.182,2.604],[["engine_no_antialiasing"],-28.202,0.85],[["engine_no_nis_upscaler","engine_no_antialiasing"],-7.435,0.93],[["engine_simpler_models"],-34.068,1.584],[["engine_no_distance_field_shading"],0.208,0.335],[["engine_no_lumen_reflections"],0.164,0.196],[["engine_no_bloom"],0.434,0.397],[["engine_no_clouds"],-0.046,0.335],[["engine_no_contact_shadows"],0.258,0.355],[["engine_skip_hidden_objects"],-56.501,1.593],[["hidden_fewer_tests","engine_skip_hidden_objects"],-1.007,0.321],[["hidden_skip_invisible_draws"],-0.46,0.323],[["model_place_once"],-35.006,2.087],[["model_quick_animation"],-1.876,0.226],[["model_merge_equal_stones","model_place_once"],0.233,0.248],[["light_all_in_one_pass"],-2.628,1.019],[["light_rect_lamps_in_one_pass","light_all_in_one_pass"],-0.193,0.297],[["light_special_surfaces_in_one_pass","light_all_in_one_pass"],-6.664,0.306],[["light_quick_reflections","light_all_in_one_pass"],-1.841,0.346],[["light_sun_only_when_visible"],-0.657,0.38],[["light_sky_only_when_visible"],-0.198,0.306],[["light_glass_only_when_visible"],-0.157,0.286],[["shader_quick_cut_gems"],-0.02,0.712],[["shader_short_materials"],-0.359,0.331],[["shader_quick_outline"],-0.012,0.308],[["shader_plain_stone_depth"],0.115,0.274],[["pass_skip_copies"],-1.017,0.355],[["pass_skip_motion_picture","engine_no_antialiasing","engine_no_distance_field_shading"],-0.082,0.27],[["pass_skip_depth_pyramid","engine_no_antialiasing","engine_no_distance_field_shading"],-0.168,0.442],[["data_quick_upload"],-2.647,0.621],[["data_quick_clear"],-0.456,0.249],[["visual_hide_smoke"],-2.585,0.689],[["visual_hide_dust"],-0.603,0.735],[["visual_second_view_less_often"],-0.111,0.24],[["cpu_reuse_settings_buffers"],0.027,1.035],[["cpu_reuse_particle_buffers"],-0.111,0.345],[["cpu_remember_windows_version"],0.079,0.281],[["cpu_own_core_for_drawing"],-0.352,0.299],[["cpu_no_extra_flush"],-0.065,0.229],[["engine_skip_hidden_objects","engine_simpler_models"],25.978,2.411],[["engine_skip_hidden_objects","model_place_once"],26.645,2.365],[["engine_simpler_models","model_place_once"],20.217,2.635],[["engine_simpler_models","engine_skip_hidden_objects","model_place_once"],-13.972,3.33]],"cpu":[[[],38.151,1.678],[["engine_no_antialiasing"],0.1,0.852],[["engine_no_nis_upscaler","engine_no_antialiasing"],0.35,1.236],[["engine_simpler_models"],2.068,0.691],[["engine_no_distance_field_shading"],0.152,0.619],[["engine_no_lumen_reflections"],-0.375,0.526],[["engine_no_bloom"],-1.107,0.498],[["engine_no_clouds"],-0.319,0.622],[["engine_no_contact_shadows"],-0.55,0.455],[["engine_skip_hidden_objects"],-12.783,1.106],[["hidden_fewer_tests","engine_skip_hidden_objects"],-0.802,0.314],[["hidden_skip_invisible_draws"],0.259,0.366],[["model_place_once"],0.352,0.563],[["model_quick_animation"],0.098,0.264],[["model_merge_equal_stones","model_place_once"],-0.184,0.368],[["light_all_in_one_pass"],-0.156,0.764],[["light_rect_lamps_in_one_pass","light_all_in_one_pass"],-0.156,0.342],[["light_special_surfaces_in_one_pass","light_all_in_one_pass"],1.301,0.45],[["light_quick_reflections","light_all_in_one_pass"],0.004,0.366],[["light_sun_only_when_visible"],-0.285,0.315],[["light_sky_only_when_visible"],0.015,0.315],[["light_glass_only_when_visible"],-0.072,0.404],[["shader_quick_cut_gems"],0.337,0.656],[["shader_short_materials"],0.86,0.417],[["shader_quick_outline"],-0.551,0.397],[["shader_plain_stone_depth"],0.108,0.316],[["pass_skip_copies"],0.269,0.409],[["pass_skip_motion_picture","engine_no_antialiasing","engine_no_distance_field_shading"],-0.59,0.637],[["pass_skip_depth_pyramid","engine_no_antialiasing","engine_no_distance_field_shading"],0.498,0.446],[["data_quick_upload"],-0.303,0.691],[["data_quick_clear"],0.138,0.3],[["visual_hide_smoke"],-0.455,0.686],[["visual_hide_dust"],1.016,0.562],[["visual_second_view_less_often"],0.346,0.366],[["cpu_reuse_settings_buffers"],-6.051,0.781],[["cpu_reuse_particle_buffers"],-0.844,0.355],[["cpu_remember_windows_version"],-0.179,0.363],[["cpu_own_core_for_drawing"],0.384,0.383],[["cpu_no_extra_flush"],0.383,0.315]],"unsure":{"gpu":{"engine_no_antialiasing":2.23,"engine_no_nis_upscaler":1.86,"engine_simpler_models":1.65,"engine_no_distance_field_shading":0.98,"engine_no_lumen_reflections":0.39,"engine_no_bloom":0.79,"engine_no_clouds":0.67,"engine_no_contact_shadows":0.71,"engine_skip_hidden_objects":2.11,"hidden_fewer_tests":0.64,"hidden_skip_invisible_draws":0.65,"model_place_once":2.78,"model_quick_animation":0.45,"model_merge_equal_stones":0.5,"light_all_in_one_pass":1.65,"light_rect_lamps_in_one_pass":0.59,"light_special_surfaces_in_one_pass":0.61,"light_quick_reflections":0.69,"light_sun_only_when_visible":0.76,"light_sky_only_when_visible":0.61,"light_glass_only_when_visible":0.57,"shader_quick_cut_gems":1.42,"shader_short_materials":0.66,"shader_quick_outline":0.62,"shader_plain_stone_depth":0.55,"pass_skip_copies":0.71,"pass_skip_motion_picture":0.54,"pass_skip_depth_pyramid":0.88,"data_quick_upload":1.24,"data_quick_clear":0.5,"visual_hide_smoke":1.38,"visual_hide_dust":1.47,"visual_second_view_less_often":0.48,"cpu_reuse_settings_buffers":2.07,"cpu_reuse_particle_buffers":0.69,"cpu_remember_windows_version":0.56,"cpu_own_core_for_drawing":0.6,"cpu_no_extra_flush":0.46},"cpu":{"engine_no_antialiasing":2.64,"engine_no_nis_upscaler":2.47,"engine_simpler_models":1.38,"engine_no_distance_field_shading":1.89,"engine_no_lumen_reflections":1.05,"engine_no_bloom":1.0,"engine_no_clouds":1.24,"engine_no_contact_shadows":0.91,"engine_skip_hidden_objects":2.13,"hidden_fewer_tests":0.63,"hidden_skip_invisible_draws":0.73,"model_place_once":1.24,"model_quick_animation":0.53,"model_merge_equal_stones":0.74,"light_all_in_one_pass":1.33,"light_rect_lamps_in_one_pass":0.68,"light_special_surfaces_in_one_pass":0.9,"light_quick_reflections":0.73,"light_sun_only_when_visible":0.63,"light_sky_only_when_visible":0.63,"light_glass_only_when_visible":0.81,"shader_quick_cut_gems":1.31,"shader_short_materials":0.83,"shader_quick_outline":0.79,"shader_plain_stone_depth":0.63,"pass_skip_copies":0.82,"pass_skip_motion_picture":1.27,"pass_skip_depth_pyramid":0.89,"data_quick_upload":1.38,"data_quick_clear":0.6,"visual_hide_smoke":1.37,"visual_hide_dust":1.12,"visual_second_view_less_often":0.73,"cpu_reuse_settings_buffers":1.56,"cpu_reuse_particle_buffers":0.71,"cpu_remember_windows_version":0.73,"cpu_own_core_for_drawing":0.77,"cpu_no_extra_flush":0.63}},"frame":[0.0063,0.0705,-0.0245,1.0717,1.9417]},
+  {"name":"Workbench","kind":"near","measured":["engine_no_antialiasing","engine_no_nis_upscaler","engine_simpler_models","engine_no_distance_field_shading","engine_no_lumen_reflections","engine_no_bloom","engine_no_clouds","engine_no_contact_shadows","engine_skip_hidden_objects","hidden_fewer_tests","hidden_skip_invisible_draws","model_place_once","model_quick_animation","model_merge_equal_stones","light_all_in_one_pass","light_rect_lamps_in_one_pass","light_special_surfaces_in_one_pass","light_quick_reflections","light_sun_only_when_visible","light_sky_only_when_visible","light_glass_only_when_visible","shader_quick_cut_gems","shader_short_materials","shader_quick_outline","shader_plain_stone_depth","pass_skip_copies","pass_skip_motion_picture","pass_skip_depth_pyramid","data_quick_upload","data_quick_clear","visual_hide_smoke","visual_hide_dust","visual_second_view_less_often","cpu_reuse_settings_buffers","cpu_reuse_particle_buffers","cpu_remember_windows_version","cpu_own_core_for_drawing","cpu_no_extra_flush"],"gpu":[[[],103.369,1.436],[["engine_no_antialiasing"],-31.861,0.767],[["engine_no_nis_upscaler","engine_no_antialiasing"],-9.808,0.69],[["engine_simpler_models"],-10.502,0.818],[["engine_no_distance_field_shading"],-0.358,0.242],[["engine_no_lumen_reflections"],-0.057,0.135],[["engine_no_bloom"],-0.403,0.177],[["engine_no_clouds"],-0.097,0.153],[["engine_no_contact_shadows"],0.2,0.114],[["engine_skip_hidden_objects"],-7.141,0.522],[["hidden_fewer_tests","engine_skip_hidden_objects"],-0.55,0.203],[["hidden_skip_invisible_draws"],-0.105,0.153],[["model_place_once"],-6.467,0.537],[["model_quick_animation"],-1.793,0.165],[["model_merge_equal_stones","model_place_once"],-1.118,0.178],[["light_all_in_one_pass"],-11.881,0.565],[["light_rect_lamps_in_one_pass","light_all_in_one_pass"],0.086,0.12],[["light_special_surfaces_in_one_pass","light_all_in_one_pass"],-0.153,0.102],[["light_quick_reflections","light_all_in_one_pass"],-2.112,0.142],[["light_sun_only_when_visible"],-0.629,0.136],[["light_sky_only_when_visible"],-0.493,0.121],[["light_glass_only_when_visible"],-0.476,0.132],[["shader_quick_cut_gems"],0.038,0.392],[["shader_short_materials"],-0.733,0.148],[["shader_quick_outline"],0.146,0.155],[["shader_plain_stone_depth"],-0.048,0.153],[["pass_skip_copies"],2.043,0.66],[["pass_skip_motion_picture","engine_no_antialiasing","engine_no_distance_field_shading"],-0.287,0.234],[["pass_skip_depth_pyramid","engine_no_antialiasing","engine_no_distance_field_shading"],0.142,0.175],[["data_quick_upload"],-3.179,0.321],[["data_quick_clear"],-0.421,0.149],[["visual_hide_smoke"],-2.572,0.396],[["visual_hide_dust"],-0.375,0.503],[["visual_second_view_less_often"],-0.066,0.095],[["cpu_reuse_settings_buffers"],-0.599,0.384],[["cpu_reuse_particle_buffers"],0.074,0.148],[["cpu_remember_windows_version"],0.137,0.13],[["cpu_own_core_for_drawing"],0.068,0.137],[["cpu_no_extra_flush"],0.051,0.161],[["engine_skip_hidden_objects","engine_simpler_models"],6.954,0.667],[["engine_simpler_models","model_place_once"],3.686,0.647],[["engine_skip_hidden_objects","pass_skip_copies"],-2.81,0.694]],"cpu":[[[],19.0,0.604],[["engine_no_antialiasing"],0.192,0.16],[["engine_no_nis_upscaler","engine_no_antialiasing"],0.507,0.284],[["engine_simpler_models"],0.003,0.141],[["engine_no_distance_field_shading"],-0.652,0.25],[["engine_no_lumen_reflections"],0.122,0.074],[["engine_no_bloom"],-0.302,0.099],[["engine_no_clouds"],0.233,0.07],[["engine_no_contact_shadows"],0.054,0.094],[["engine_skip_hidden_objects"],-1.134,0.379],[["hidden_fewer_tests","engine_skip_hidden_objects"],-0.29,0.144],[["hidden_skip_invisible_draws"],0.072,0.119],[["model_place_once"],0.143,0.291],[["model_quick_animation"],0.217,0.112],[["model_merge_equal_stones","model_place_once"],-1.03,0.131],[["light_all_in_one_pass"],0.008,0.226],[["light_rect_lamps_in_one_pass","light_all_in_one_pass"],0.162,0.135],[["light_special_surfaces_in_one_pass","light_all_in_one_pass"],0.109,0.107],[["light_quick_reflections","light_all_in_one_pass"],0.077,0.115],[["light_sun_only_when_visible"],-0.779,0.347],[["light_sky_only_when_visible"],0.089,0.147],[["light_glass_only_when_visible"],0.115,0.103],[["shader_quick_cut_gems"],-0.138,0.228],[["shader_short_materials"],0.167,0.11],[["shader_quick_outline"],0.043,0.11],[["shader_plain_stone_depth"],0.212,0.088],[["pass_skip_copies"],-0.145,0.144],[["pass_skip_motion_picture","engine_no_antialiasing","engine_no_distance_field_shading"],-0.309,0.176],[["pass_skip_depth_pyramid","engine_no_antialiasing","engine_no_distance_field_shading"],-0.205,0.161],[["data_quick_upload"],-0.472,0.249],[["data_quick_clear"],-0.046,0.11],[["visual_hide_smoke"],-0.016,0.158],[["visual_hide_dust"],-0.289,0.22],[["visual_second_view_less_often"],0.01,0.125],[["cpu_reuse_settings_buffers"],-3.278,0.23],[["cpu_reuse_particle_buffers"],-0.503,0.147],[["cpu_remember_windows_version"],-1.124,0.311],[["cpu_own_core_for_drawing"],-0.402,0.141],[["cpu_no_extra_flush"],-0.109,0.097],[["engine_skip_hidden_objects","cpu_reuse_settings_buffers"],1.17,0.318],[["cpu_remember_windows_version","data_quick_upload"],0.877,0.321],[["engine_skip_hidden_objects","light_sun_only_when_visible"],0.843,0.362],[["model_place_once","engine_no_distance_field_shading"],1.019,0.412]],"unsure":{"gpu":{"engine_no_antialiasing":1.56,"engine_no_nis_upscaler":1.38,"engine_simpler_models":1.02,"engine_no_distance_field_shading":0.33,"engine_no_lumen_reflections":0.27,"engine_no_bloom":0.35,"engine_no_clouds":0.31,"engine_no_contact_shadows":0.23,"engine_skip_hidden_objects":1.2,"hidden_fewer_tests":0.41,"hidden_skip_invisible_draws":0.31,"model_place_once":0.95,"model_quick_animation":0.33,"model_merge_equal_stones":0.36,"light_all_in_one_pass":1.08,"light_rect_lamps_in_one_pass":0.24,"light_special_surfaces_in_one_pass":0.2,"light_quick_reflections":0.28,"light_sun_only_when_visible":0.27,"light_sky_only_when_visible":0.24,"light_glass_only_when_visible":0.26,"shader_quick_cut_gems":0.78,"shader_short_materials":0.3,"shader_quick_outline":0.31,"shader_plain_stone_depth":0.31,"pass_skip_copies":0.28,"pass_skip_motion_picture":0.47,"pass_skip_depth_pyramid":0.35,"data_quick_upload":0.64,"data_quick_clear":0.3,"visual_hide_smoke":0.79,"visual_hide_dust":1.01,"visual_second_view_less_often":0.19,"cpu_reuse_settings_buffers":0.77,"cpu_reuse_particle_buffers":0.3,"cpu_remember_windows_version":0.26,"cpu_own_core_for_drawing":0.27,"cpu_no_extra_flush":0.32},"cpu":{"engine_no_antialiasing":0.5,"engine_no_nis_upscaler":0.57,"engine_simpler_models":0.28,"engine_no_distance_field_shading":0.29,"engine_no_lumen_reflections":0.15,"engine_no_bloom":0.2,"engine_no_clouds":0.14,"engine_no_contact_shadows":0.19,"engine_skip_hidden_objects":0.47,"hidden_fewer_tests":0.29,"hidden_skip_invisible_draws":0.24,"model_place_once":0.5,"model_quick_animation":0.22,"model_merge_equal_stones":0.26,"light_all_in_one_pass":0.67,"light_rect_lamps_in_one_pass":0.27,"light_special_surfaces_in_one_pass":0.21,"light_quick_reflections":0.23,"light_sun_only_when_visible":0.28,"light_sky_only_when_visible":0.29,"light_glass_only_when_visible":0.21,"shader_quick_cut_gems":0.46,"shader_short_materials":0.22,"shader_quick_outline":0.22,"shader_plain_stone_depth":0.18,"pass_skip_copies":0.29,"pass_skip_motion_picture":0.35,"pass_skip_depth_pyramid":0.32,"data_quick_upload":0.54,"data_quick_clear":0.22,"visual_hide_smoke":0.32,"visual_hide_dust":0.44,"visual_second_view_less_often":0.25,"cpu_reuse_settings_buffers":0.4,"cpu_reuse_particle_buffers":0.29,"cpu_remember_windows_version":0.24,"cpu_own_core_for_drawing":0.28,"cpu_no_extra_flush":0.19}},"frame":[0.0032,0.1012,-0.023,1.0434,3.0002]},
+  {"name":"Jewelry bench","kind":"near","measured":["engine_no_antialiasing","engine_no_nis_upscaler","engine_simpler_models","engine_no_distance_field_shading","engine_no_lumen_reflections","engine_no_bloom","engine_no_clouds","engine_no_contact_shadows","engine_skip_hidden_objects","hidden_fewer_tests","hidden_skip_invisible_draws","model_place_once","model_quick_animation","model_merge_equal_stones","light_all_in_one_pass","light_rect_lamps_in_one_pass","light_special_surfaces_in_one_pass","light_quick_reflections","light_sun_only_when_visible","light_sky_only_when_visible","light_glass_only_when_visible","shader_quick_cut_gems","shader_short_materials","shader_quick_outline","shader_plain_stone_depth","pass_skip_copies","pass_skip_motion_picture","pass_skip_depth_pyramid","data_quick_upload","data_quick_clear","visual_hide_smoke","visual_hide_dust","visual_second_view_less_often","cpu_reuse_settings_buffers","cpu_reuse_particle_buffers","cpu_remember_windows_version","cpu_own_core_for_drawing","cpu_no_extra_flush"],"gpu":[[[],120.547,0.736],[["engine_no_antialiasing"],-33.93,0.281],[["engine_no_nis_upscaler","engine_no_antialiasing"],-8.127,0.255],[["engine_simpler_models"],0.042,0.275],[["engine_no_distance_field_shading"],0.082,0.138],[["engine_no_lumen_reflections"],0.045,0.101],[["engine_no_bloom"],-0.163,0.062],[["engine_no_clouds"],0.129,0.081],[["engine_no_contact_shadows"],0.136,0.087],[["engine_skip_hidden_objects"],-3.52,0.379],[["hidden_fewer_tests","engine_skip_hidden_objects"],-0.093,0.066],[["hidden_skip_invisible_draws"],0.083,0.081],[["model_place_once"],-8.538,0.288],[["model_quick_animation"],-0.751,0.077],[["model_merge_equal_stones","model_place_once"],-0.088,0.052],[["light_all_in_one_pass"],-3.458,0.362],[["light_rect_lamps_in_one_pass","light_all_in_one_pass"],-2.723,0.076],[["light_special_surfaces_in_one_pass","light_all_in_one_pass"],0.009,0.062],[["light_quick_reflections","light_all_in_one_pass"],-1.907,0.056],[["light_sun_only_when_visible"],-0.496,0.048],[["light_sky_only_when_visible"],-0.515,0.073],[["light_glass_only_when_visible"],-0.32,0.083],[["shader_quick_cut_gems"],-21.5,0.248],[["shader_short_materials"],0.005,0.066],[["shader_quick_outline"],-0.476,0.059],[["shader_plain_stone_depth"],0.071,0.075],[["pass_skip_copies"],-1.52,0.052],[["pass_skip_motion_picture","engine_no_antialiasing","engine_no_distance_field_shading"],-0.117,0.095],[["pass_skip_depth_pyramid","engine_no_antialiasing","engine_no_distance_field_shading"],-0.351,0.106],[["data_quick_upload"],-4.109,0.165],[["data_quick_clear"],-0.12,0.087],[["visual_hide_smoke"],-5.275,0.336],[["visual_hide_dust"],-0.391,0.191],[["visual_second_view_less_often"],-0.023,0.059],[["cpu_reuse_settings_buffers"],-0.57,0.196],[["cpu_reuse_particle_buffers"],0.021,0.073],[["cpu_remember_windows_version"],0.055,0.074],[["cpu_own_core_for_drawing"],0.074,0.064],[["cpu_no_extra_flush"],-0.058,0.079],[["engine_skip_hidden_objects","model_place_once"],1.992,0.375],[["engine_no_antialiasing","visual_hide_smoke"],2.852,0.502]],"cpu":[[[],10.74,0.354],[["engine_no_antialiasing"],-0.458,0.259],[["engine_no_nis_upscaler","engine_no_antialiasing"],0.584,0.345],[["engine_simpler_models"],-0.028,0.176],[["engine_no_distance_field_shading"],0.135,0.139],[["engine_no_lumen_reflections"],0.079,0.101],[["engine_no_bloom"],-0.342,0.09],[["engine_no_clouds"],0.099,0.092],[["engine_no_contact_shadows"],0.058,0.1],[["engine_skip_hidden_objects"],0.081,0.144],[["hidden_fewer_tests","engine_skip_hidden_objects"],0.065,0.061],[["hidden_skip_invisible_draws"],0.018,0.062],[["model_place_once"],0.863,0.123],[["model_quick_animation"],0.046,0.09],[["model_merge_equal_stones","model_place_once"],-0.037,0.065],[["light_all_in_one_pass"],0.35,0.15],[["light_rect_lamps_in_one_pass","light_all_in_one_pass"],0.159,0.098],[["light_special_surfaces_in_one_pass","light_all_in_one_pass"],-0.033,0.086],[["light_quick_reflections","light_all_in_one_pass"],-0.044,0.056],[["light_sun_only_when_visible"],-0.033,0.069],[["light_sky_only_when_visible"],0.136,0.072],[["light_glass_only_when_visible"],-0.042,0.068],[["shader_quick_cut_gems"],1.173,0.241],[["shader_short_materials"],-0.061,0.078],[["shader_quick_outline"],0.008,0.076],[["shader_plain_stone_depth"],-0.004,0.076],[["pass_skip_copies"],0.073,0.079],[["pass_skip_motion_picture","engine_no_antialiasing","engine_no_distance_field_shading"],0.042,0.09],[["pass_skip_depth_pyramid","engine_no_antialiasing","engine_no_distance_field_shading"],-0.036,0.126],[["data_quick_upload"],-0.595,0.189],[["data_quick_clear"],0.03,0.077],[["visual_hide_smoke"],0.099,0.167],[["visual_hide_dust"],0.118,0.165],[["visual_second_view_less_often"],0.037,0.069],[["cpu_reuse_settings_buffers"],-1.781,0.223],[["cpu_reuse_particle_buffers"],-0.229,0.082],[["cpu_remember_windows_version"],-1.91,0.169],[["cpu_own_core_for_drawing"],-1.13,0.078],[["cpu_no_extra_flush"],-0.161,0.084],[["data_quick_upload","cpu_remember_windows_version"],1.441,0.172],[["shader_quick_cut_gems","cpu_reuse_settings_buffers"],-0.997,0.321]],"unsure":{"gpu":{"engine_no_antialiasing":0.96,"engine_no_nis_upscaler":0.51,"engine_simpler_models":0.55,"engine_no_distance_field_shading":0.19,"engine_no_lumen_reflections":0.2,"engine_no_bloom":0.12,"engine_no_clouds":0.16,"engine_no_contact_shadows":0.17,"engine_skip_hidden_objects":0.4,"hidden_fewer_tests":0.13,"hidden_skip_invisible_draws":0.16,"model_place_once":0.63,"model_quick_animation":0.15,"model_merge_equal_stones":0.1,"light_all_in_one_pass":0.76,"light_rect_lamps_in_one_pass":0.15,"light_special_surfaces_in_one_pass":0.12,"light_quick_reflections":0.11,"light_sun_only_when_visible":0.1,"light_sky_only_when_visible":0.15,"light_glass_only_when_visible":0.17,"shader_quick_cut_gems":0.5,"shader_short_materials":0.13,"shader_quick_outline":0.12,"shader_plain_stone_depth":0.15,"pass_skip_copies":0.1,"pass_skip_motion_picture":0.19,"pass_skip_depth_pyramid":0.21,"data_quick_upload":0.33,"data_quick_clear":0.17,"visual_hide_smoke":0.64,"visual_hide_dust":0.38,"visual_second_view_less_often":0.12,"cpu_reuse_settings_buffers":0.39,"cpu_reuse_particle_buffers":0.15,"cpu_remember_windows_version":0.15,"cpu_own_core_for_drawing":0.13,"cpu_no_extra_flush":0.16},"cpu":{"engine_no_antialiasing":0.46,"engine_no_nis_upscaler":0.69,"engine_simpler_models":0.35,"engine_no_distance_field_shading":0.27,"engine_no_lumen_reflections":0.2,"engine_no_bloom":0.18,"engine_no_clouds":0.18,"engine_no_contact_shadows":0.2,"engine_skip_hidden_objects":0.26,"hidden_fewer_tests":0.12,"hidden_skip_invisible_draws":0.12,"model_place_once":0.23,"model_quick_animation":0.18,"model_merge_equal_stones":0.13,"light_all_in_one_pass":0.22,"light_rect_lamps_in_one_pass":0.2,"light_special_surfaces_in_one_pass":0.17,"light_quick_reflections":0.11,"light_sun_only_when_visible":0.14,"light_sky_only_when_visible":0.14,"light_glass_only_when_visible":0.14,"shader_quick_cut_gems":0.35,"shader_short_materials":0.16,"shader_quick_outline":0.15,"shader_plain_stone_depth":0.15,"pass_skip_copies":0.16,"pass_skip_motion_picture":0.18,"pass_skip_depth_pyramid":0.25,"data_quick_upload":0.27,"data_quick_clear":0.15,"visual_hide_smoke":0.33,"visual_hide_dust":0.33,"visual_second_view_less_often":0.14,"cpu_reuse_settings_buffers":0.37,"cpu_reuse_particle_buffers":0.16,"cpu_remember_windows_version":0.15,"cpu_own_core_for_drawing":0.16,"cpu_no_extra_flush":0.17}},"frame":[0.0007,0.5075,-0.1224,0.5414,3.0002]},
+  {"name":"Upstairs","kind":"far","measured":["engine_no_antialiasing","engine_no_nis_upscaler","engine_simpler_models","engine_no_distance_field_shading","engine_no_lumen_reflections","engine_no_bloom","engine_no_clouds","engine_no_contact_shadows","engine_skip_hidden_objects","hidden_fewer_tests","hidden_skip_invisible_draws","model_place_once","model_quick_animation","model_merge_equal_stones","light_all_in_one_pass","light_rect_lamps_in_one_pass","light_special_surfaces_in_one_pass","light_quick_reflections","light_sun_only_when_visible","light_sky_only_when_visible","light_glass_only_when_visible","shader_quick_cut_gems","shader_short_materials","shader_quick_outline","shader_plain_stone_depth","pass_skip_copies","pass_skip_motion_picture","pass_skip_depth_pyramid","data_quick_upload","data_quick_clear","visual_hide_smoke","visual_hide_dust","visual_second_view_less_often","cpu_reuse_settings_buffers","cpu_reuse_particle_buffers","cpu_remember_windows_version","cpu_own_core_for_drawing","cpu_no_extra_flush"],"gpu":[[[],159.33,3.638],[["engine_no_antialiasing"],-37.938,2.033],[["engine_no_nis_upscaler","engine_no_antialiasing"],-7.825,1.147],[["engine_simpler_models"],-20.44,2.645],[["engine_no_distance_field_shading"],0.37,0.345],[["engine_no_lumen_reflections"],0.192,0.228],[["engine_no_bloom"],-0.317,0.214],[["engine_no_clouds"],0.007,0.194],[["engine_no_contact_shadows"],-4.687,1.783],[["engine_skip_hidden_objects"],-57.933,3.066],[["hidden_fewer_tests","engine_skip_hidden_objects"],-1.109,0.196],[["hidden_skip_invisible_draws"],-0.29,0.126],[["model_place_once"],-23.145,1.939],[["model_quick_animation"],-2.342,0.17],[["model_merge_equal_stones","model_place_once"],-0.072,0.144],[["light_all_in_one_pass"],-7.876,0.784],[["light_rect_lamps_in_one_pass","light_all_in_one_pass"],0.002,0.159],[["light_special_surfaces_in_one_pass","light_all_in_one_pass"],0.066,0.141],[["light_quick_reflections","light_all_in_one_pass"],-2.0,0.152],[["light_sun_only_when_visible"],-0.615,0.177],[["light_sky_only_when_visible"],-0.494,0.169],[["light_glass_only_when_visible"],-0.457,0.162],[["shader_quick_cut_gems"],-0.635,0.59],[["shader_short_materials"],-0.315,0.198],[["shader_quick_outline"],-0.357,0.148],[["shader_plain_stone_depth"],0.054,0.125],[["pass_skip_copies"],-1.604,0.152],[["pass_skip_motion_picture","engine_no_antialiasing","engine_no_distance_field_shading"],-0.476,0.234],[["pass_skip_depth_pyramid","engine_no_antialiasing","engine_no_distance_field_shading"],-0.501,0.229],[["data_quick_upload"],-2.147,0.865],[["data_quick_clear"],-0.234,0.203],[["visual_hide_smoke"],-2.78,1.037],[["visual_hide_dust"],-0.228,0.738],[["visual_second_view_less_often"],-4.684,1.449],[["cpu_reuse_settings_buffers"],0.097,0.925],[["cpu_reuse_particle_buffers"],0.131,0.179],[["cpu_remember_windows_version"],-0.074,0.131],[["cpu_own_core_for_drawing"],0.106,0.168],[["cpu_no_extra_flush"],0.02,0.156],[["engine_skip_hidden_objects","engine_simpler_models"],17.868,2.919],[["engine_skip_hidden_objects","model_place_once"],18.471,1.934],[["engine_no_antialiasing","engine_no_contact_shadows"],5.066,1.748],[["engine_no_antialiasing","visual_second_view_less_often"],4.635,1.459]],"cpu":[[[],31.16,0.996],[["engine_no_antialiasing"],1.321,0.488],[["engine_no_nis_upscaler","engine_no_antialiasing"],-0.323,0.389],[["engine_simpler_models"],0.838,0.246],[["engine_no_distance_field_shading"],-0.008,0.197],[["engine_no_lumen_reflections"],0.358,0.1],[["engine_no_bloom"],-0.224,0.08],[["engine_no_clouds"],0.053,0.109],[["engine_no_contact_shadows"],0.216,0.094],[["engine_skip_hidden_objects"],-13.346,0.432],[["hidden_fewer_tests","engine_skip_hidden_objects"],-0.782,0.127],[["hidden_skip_invisible_draws"],-0.012,0.118],[["model_place_once"],1.255,0.422],[["model_quick_animation"],0.287,0.117],[["model_merge_equal_stones","model_place_once"],0.062,0.138],[["light_all_in_one_pass"],1.11,0.32],[["light_rect_lamps_in_one_pass","light_all_in_one_pass"],0.163,0.162],[["light_special_surfaces_in_one_pass","light_all_in_one_pass"],-0.166,0.117],[["light_quick_reflections","light_all_in_one_pass"],0.094,0.168],[["light_sun_only_when_visible"],0.003,0.173],[["light_sky_only_when_visible"],0.039,0.125],[["light_glass_only_when_visible"],-0.11,0.147],[["shader_quick_cut_gems"],0.052,0.283],[["shader_short_materials"],0.219,0.111],[["shader_quick_outline"],-0.079,0.137],[["shader_plain_stone_depth"],-0.163,0.144],[["pass_skip_copies"],-0.068,0.126],[["pass_skip_motion_picture","engine_no_antialiasing","engine_no_distance_field_shading"],0.092,0.161],[["pass_skip_depth_pyramid","engine_no_antialiasing","engine_no_distance_field_shading"],0.248,0.228],[["data_quick_upload"],-0.283,0.317],[["data_quick_clear"],0.045,0.132],[["visual_hide_smoke"],0.148,0.169],[["visual_hide_dust"],-1.585,0.643],[["visual_second_view_less_often"],-0.014,0.115],[["cpu_reuse_settings_buffers"],-2.684,0.493],[["cpu_reuse_particle_buffers"],-0.626,0.148],[["cpu_remember_windows_version"],-0.28,0.138],[["cpu_own_core_for_drawing"],-0.738,0.144],[["cpu_no_extra_flush"],-0.207,0.135],[["cpu_reuse_settings_buffers","engine_no_antialiasing"],-2.187,0.693],[["engine_skip_hidden_objects","visual_hide_dust"],1.575,0.879]],"unsure":{"gpu":{"engine_no_antialiasing":3.83,"engine_no_nis_upscaler":2.29,"engine_simpler_models":1.33,"engine_no_distance_field_shading":0.62,"engine_no_lumen_reflections":0.46,"engine_no_bloom":0.43,"engine_no_clouds":0.39,"engine_no_contact_shadows":0.61,"engine_skip_hidden_objects":3.04,"hidden_fewer_tests":0.39,"hidden_skip_invisible_draws":0.25,"model_place_once":1.47,"model_quick_animation":0.34,"model_merge_equal_stones":0.29,"light_all_in_one_pass":1.79,"light_rect_lamps_in_one_pass":0.32,"light_special_surfaces_in_one_pass":0.28,"light_quick_reflections":0.3,"light_sun_only_when_visible":0.35,"light_sky_only_when_visible":0.34,"light_glass_only_when_visible":0.32,"shader_quick_cut_gems":1.18,"shader_short_materials":0.4,"shader_quick_outline":0.3,"shader_plain_stone_depth":0.25,"pass_skip_copies":0.3,"pass_skip_motion_picture":0.47,"pass_skip_depth_pyramid":0.46,"data_quick_upload":1.73,"data_quick_clear":0.41,"visual_hide_smoke":2.07,"visual_hide_dust":1.48,"visual_second_view_less_often":0.39,"cpu_reuse_settings_buffers":1.85,"cpu_reuse_particle_buffers":0.36,"cpu_remember_windows_version":0.26,"cpu_own_core_for_drawing":0.34,"cpu_no_extra_flush":0.31},"cpu":{"engine_no_antialiasing":0.65,"engine_no_nis_upscaler":0.78,"engine_simpler_models":0.49,"engine_no_distance_field_shading":0.27,"engine_no_lumen_reflections":0.2,"engine_no_bloom":0.16,"engine_no_clouds":0.22,"engine_no_contact_shadows":0.19,"engine_skip_hidden_objects":1.24,"hidden_fewer_tests":0.25,"hidden_skip_invisible_draws":0.24,"model_place_once":0.89,"model_quick_animation":0.23,"model_merge_equal_stones":0.28,"light_all_in_one_pass":0.52,"light_rect_lamps_in_one_pass":0.32,"light_special_surfaces_in_one_pass":0.23,"light_quick_reflections":0.34,"light_sun_only_when_visible":0.35,"light_sky_only_when_visible":0.25,"light_glass_only_when_visible":0.29,"shader_quick_cut_gems":0.57,"shader_short_materials":0.22,"shader_quick_outline":0.27,"shader_plain_stone_depth":0.29,"pass_skip_copies":0.25,"pass_skip_motion_picture":0.32,"pass_skip_depth_pyramid":0.46,"data_quick_upload":0.63,"data_quick_clear":0.26,"visual_hide_smoke":0.34,"visual_hide_dust":0.8,"visual_second_view_less_often":0.23,"cpu_reuse_settings_buffers":0.93,"cpu_reuse_particle_buffers":0.3,"cpu_remember_windows_version":0.28,"cpu_own_core_for_drawing":0.29,"cpu_no_extra_flush":0.27}},"frame":[0.0041,0.0838,0.0155,0.7126,2.9248]}
+];
+// MEASURED-END
+const KINDS = { near: 'workbench', far: 'walking' };
+
+// The places were measured with the 3D resolution at 60% in the game's menu. How many times as long something takes at 100% (in between: a straight line over the number of pixels, right within 1-2 ms at 80%).
+// Measured in the far view at 60, 80 and 100% (2026-12-31): everything on, anti-aliasing, all lights, hidden objects, smoke, quick upload. Smoke and lights grew with the number of pixels, 2.8 times.
+// The others are assumed: work per pixel grows like the pixels, work per object and data that is sent stay the same.
+const MEASURED_RESOLUTION = 60, RESOLUTIONS = [60, 70, 80, 90, 100];
+const PER_PIXEL = 1 / 0.6 ** 2, SAME = 1;
+const GROWTH_EVERYTHING_ON = 1.96;
+const GROWTH = { engine_no_antialiasing: 1.98, engine_skip_hidden_objects: 1.06, engine_simpler_models: SAME, visual_second_view_less_often: SAME };
+const growthAtFull = name => GROWTH[name] ?? (/^(model|hidden|data|cpu)_/.test(name) ? SAME : PER_PIXEL);
+
+// Which devices an option probably helps. Only the Intel HD 4400 was tested, the rest is a judgement from how each option works.
+const DEVICES = {
+  all:        { title: 'All devices',               text: 'Less work for any graphics chip or processor.' },
+  integrated: { title: 'Integrated graphics',       text: 'Probably helps all integrated graphics; built and tuned for a weak chip.' },
+  intel:      { title: 'Intel integrated graphics', text: 'Works around a weakness of Intel\'s graphics driver.' },
+  fewCores:   { title: 'Processors with few cores', text: 'Made for a processor with two cores. With many cores it brings little.' },
+  hd4400:     { title: 'Only Intel HD 4400',        text: 'Only needed or only tested on this chip.' },
+};
+
+// A preset turns on every option that helps one of these devices, and turns the others off. The crash fixes have a switch of their own (see CRASH FIXES).
+// From high to low; the first one is chosen at the start.
+const PRESETS = [
+  { title: 'All optimizations',   devices: ['all', 'integrated', 'intel', 'fewCores', 'hd4400'] },
+  { title: 'Integrated graphics', devices: ['all', 'integrated'] },
+  { title: 'All devices',         devices: ['all'] },
+  { title: 'None',                devices: [], noCrashFixes: true },      // everything off, the crash fixes too
+];
+
+// Each option:
+//   name      its name in the settings file
+//   device    one of DEVICES
+//   parts     what gets less work: GPU, CPU or both
+//   savesMs   only for an option that isn't in PLACES yet: milliseconds saved per frame, measured by itself. It isn't part of the estimate.
+//   savesText more about the savings, such as when there are none.
+//             No milliseconds in text and savesText of an option that is in PLACES: the page calculates them for the current choices, a fixed number would contradict that (page.py checks it).
+//             For the others: in milliseconds, not as a factor, because how many times faster a game gets depends on what else is on.
+//   needs     another option that must be on, or this one does nothing
+//   picture   what changes on screen
+//   degrades  true: makes the picture worse, so "(Almost) no visual difference" at the top turns it off
+//   label     a tag beside the title
+//   fixesCrash  true: also turned on by "Crash fixes" at the top. For an option that both saves time and prevents crashes; those in the group "Crash fixes" don't need it.
+//   engineIni the line that does the same in Unreal's Engine.ini, for "Save Engine.ini"; engineIniNumber: the number that belongs behind it. engine_skip_hidden_objects has none: the game turns that
+//             test off while it runs, with a higher rank than Engine.ini has.
+//   needsRestart  true: a change only works after the game was restarted. All others work while it runs. (No option needs it at the moment.)
+//   numbers   further numbers in the settings file that belong to this option; they get input fields below its title
+const GROUPS = [
+  {
+    title: 'Engine settings',
+    text: 'Settings of Unreal Engine that the game\'s own menu doesn\'t offer or doesn\'t turn off, even with everything at Low. The add-on changes them while the game runs, so Engine.ini isn\'t needed. An option that is on wins over the menu; when you turn it off, the game goes back to what the menu says. For everything else, set the graphics options in the game\'s menu to Low; the resolution is there, too.',
+    options: [
+      {
+        name: 'engine_skip_hidden_objects', title: 'Skip hidden objects', device: 'all', parts: ['GPU', 'CPU'],
+        savesText: 'Most in wide views. Much more without "Simpler models sooner" and "Place each object once": all three save on the same objects.',
+        text: 'The game draws objects even when they are completely behind something else. Unreal Engine can test for that, but this game turns the test off. This turns it on.',
+        picture: 'Objects may appear a moment late when they come into view.',
+      },
+      {
+        name: 'engine_no_nis_upscaler', engineIni: 'r.NIS.Enable=0', title: 'No NVIDIA upscaler', device: 'integrated', parts: ['GPU'], needs: 'engine_no_antialiasing',
+        savesText: 'Only while the picture is enlarged; nothing with the resolution at 100% in the game\'s menu.',
+        text: 'With a resolution below 100%, the game enlarges and sharpens the 3D picture with NVIDIA Image Scaling. On this chip that takes many times as long as a simple enlargement. The upscaler is an ordinary shader that runs on every brand, so this probably helps integrated graphics from AMD as well as Intel. A graphics card, NVIDIA or AMD, should hardly notice it. While the game\'s own anti-aliasing is on, that does the enlarging and the NVIDIA upscaler doesn\'t run.',
+        picture: 'Slightly less sharp, hardly noticeable.',
+      },
+      {
+        name: 'engine_simpler_models', degrades: true, label: 'mild potato-ification', engineIni: 'r.StaticMeshLODDistanceScale=', engineIniNumber: 'engine_simpler_models_scale', title: 'Simpler models sooner', device: 'integrated', parts: ['GPU'],
+        savesText: 'Much more without "Skip hidden objects" and "Place each object once": all three save on the same objects.',
+        text: 'Models have versions with fewer triangles for a greater distance. They are now used earlier: 1 is as the game does it, 4 brings most of the gain, 8 a little more.',
+        picture: 'Far objects look simpler. A short hitch when you change it.',
+        numbers: [{ name: 'engine_simpler_models_scale', title: 'How much sooner', min: 1, max: 20 }],
+      },
+      {
+        name: 'engine_no_antialiasing', degrades: true, label: 'significant potato-ification', engineIni: 'r.AntiAliasingMethod=0', title: 'No anti-aliasing', device: 'integrated', parts: ['GPU'],
+        savesText: 'Also lets "Skip the picture of movements" and "Skip the depth pyramid" work.',
+        text: 'The menu only lowers the quality of the smoothing, it stays on at Low. This turns it off. With a resolution below 100%, the NVIDIA upscaler then takes over the enlarging, so turn on "No NVIDIA upscaler" as well.',
+        picture: 'Edges look jagged, but the picture no longer smears in motion.',
+      },
+      {
+        name: 'engine_no_bloom', degrades: true, engineIni: 'r.BloomQuality=0', title: 'No bloom', device: 'all', parts: ['GPU'],
+        text: 'The glow round bright things needs several passes over smaller copies of the picture. At Low the game still draws it.',
+        picture: 'No glow round lamps and bright spots.',
+      },
+      {
+        name: 'engine_no_contact_shadows', engineIni: 'r.ContactShadows=0', title: 'No contact shadows', device: 'all', parts: ['GPU'],
+        text: 'Some lights search the picture for small shadows where things touch. With this off, the add-on leaves such lights to the game\'s slower lighting.',
+        picture: 'No visible difference with the menu at Low. Otherwise small shadows under objects may be missing.',
+      },
+      {
+        name: 'engine_no_distance_field_shading', engineIni: 'r.DistanceFieldAO=0', title: 'No distance field shading', device: 'all', parts: ['GPU'],
+        savesText: 'Nothing if global illumination is at its lowest in the menu.',
+        text: 'Soft shading of corners and of the ground under objects, calculated from a coarse 3D map of the level. The game uses it from the second lowest level of global illumination.',
+        picture: 'No visible difference with the menu at Low. Otherwise corners and undersides may be a little brighter.',
+      },
+      {
+        name: 'engine_no_clouds', engineIni: 'r.VolumetricCloud=0', title: 'No 3D clouds', device: 'all', parts: ['GPU'],
+        savesText: 'Nothing where the level has no such clouds.',
+        text: 'Unreal calculates clouds as real volumes. The menu has no setting for them.',
+        picture: 'No visible difference with the menu at Low. Otherwise 3D clouds may be missing.',
+      },
+      {
+        name: 'engine_no_lumen_reflections', engineIni: 'r.ReflectionMethod=0', title: 'No Lumen reflections', device: 'all', parts: ['GPU'],
+        savesText: 'Probably nothing while the menu is at Low.',
+        text: 'The game is set to Unreal\'s expensive Lumen reflections and only turns them down in the lower levels. This takes them out completely.',
+        picture: 'No visible difference with the menu at Low. With higher settings, reflections are missing.',
+      },
+      {
+        name: 'engine_no_menu_blur', degrades: true, engineIni: 'Slate.AllowBackgroundBlurWidgets=0', title: 'No blur behind menus', device: 'all', parts: ['GPU'],
+        savesText: 'About 2 ms while such a menu is open. Not part of the estimate.',
+        text: 'The picture behind some menus is blurred in every frame.',
+        picture: 'The background behind menus stays sharp.',
+      },
+      {
+        name: 'engine_no_timing_log', engineIni: 'voxel.TimingTest.Enabled=0', title: 'No timing log files', device: 'all', parts: ['CPU'],
+        savesText: 'Nothing while playing. About 1 MB on the disk each time you sleep in the game.',
+        text: 'The game writes a file with loading times of the ore and voxel generation each time you sleep, and was not seen to delete them.',
+        picture: 'Same picture.',
+      },
+    ],
+  },
+  {
+    title: 'Lights and reflections',
+    text: 'The game draws every light as a pass of its own over the picture. The add-on does them together, and calculates sun, sky and glass lighting less often while you can\'t see them. The picture looks the same.',
+    options: [
+      {
+        name: 'light_all_in_one_pass', title: 'All lights in one pass', device: 'integrated', parts: ['GPU'],
+        text: 'Point lights and spot lights are collected and calculated together in a single pass, instead of one full pass per light. Each part of the picture only looks at the lights that reach it.',
+        picture: 'No visible change (0.03% difference).',
+      },
+      {
+        name: 'light_rect_lamps_in_one_pass', title: 'Rectangular lamps in the same pass', device: 'integrated', parts: ['GPU'], needs: 'light_all_in_one_pass',
+        savesText: 'Nothing without such lamps in view.',
+        text: 'The bright rectangular lamps have a much longer light program of their own. They now join the single pass too.',
+        picture: 'No visible change (0.03% difference).',
+      },
+      {
+        name: 'light_special_surfaces_in_one_pass', title: 'Keep it on with special surfaces in view', device: 'integrated', parts: ['GPU'], needs: 'light_all_in_one_pass',
+        savesText: 'Only while such surfaces are in view.',
+        text: 'Some surfaces, such as clear coat, need the game\'s own lighting. Without this option, one of them in view turns the single pass off for the whole picture. With it, only those pixels are drawn the game\'s way.',
+        picture: 'No visible change.',
+      },
+      {
+        name: 'light_quick_reflections', title: 'Quick reflections and sky light', device: 'integrated', parts: ['GPU'], needs: 'light_all_in_one_pass',
+        text: 'The full-screen pass for reflections and light from the sky uses a shorter program that only knows what this game uses.',
+        picture: 'No visible change (0.003% difference).',
+      },
+      {
+        name: 'light_sun_only_when_visible', title: 'Sun only when it can be seen', device: 'all', parts: ['GPU'],
+        text: 'While sunlight reaches no visible pixel, sun and sun shadow are calculated only in every 4th frame.',
+        picture: 'Sunlight may appear a few frames late.',
+      },
+      {
+        name: 'light_sky_only_when_visible', title: 'Sky colours only when the sky can be seen', device: 'all', parts: ['GPU'],
+        text: 'While no sky is in view, its colour tables are calculated only in every 8th frame.',
+        picture: 'Sky colours may be a few frames old when the sky appears.',
+      },
+      {
+        name: 'light_glass_only_when_visible', title: 'Glass lighting only when it is used', device: 'all', parts: ['GPU'],
+        text: 'The game calculates light for transparent things all the time. While nothing in view reads it, that now happens only in every 8th frame.',
+        picture: 'Light on glass may be a few frames old when it appears.',
+      },
+    ],
+  },
+  {
+    title: 'Hidden objects',
+    text: 'Finding hidden objects costs less, and draws that nobody can see are left out.',
+    options: [
+      {
+        name: 'hidden_fewer_tests', title: 'Fewer tests', device: 'all', parts: ['GPU', 'CPU'], needs: 'engine_skip_hidden_objects',
+        text: 'The engine tests up to 650 objects per frame, one by one. Objects that were hidden before are now tested in groups, and visible ones only in every few frames.',
+        picture: 'None expected: just hidden objects are drawn a few frames longer.',
+        numbers: [
+          { name: 'hidden_fewer_tests_group_size', title: 'Hidden objects per group', min: 2, max: 32 },
+          { name: 'hidden_fewer_tests_every_nth_frame', title: 'Test visible objects every N frames', min: 1, max: 60 },
+        ],
+      },
+      {
+        name: 'hidden_skip_invisible_draws', title: 'Skip fully transparent draws', device: 'all', parts: ['GPU'],
+        text: 'About 24 draws per frame are completely transparent and change nothing, some of them large models. They are left out.',
+        picture: 'Same picture.',
+      },
+    ],
+  },
+  {
+    title: 'Models and stones',
+    text: 'The same models with less calculation: less work per point, and equal stones drawn together.',
+    options: [
+      {
+        name: 'model_place_once', title: 'Place each object once', device: 'all', parts: ['GPU'],
+        text: 'The game works out where an object stands again for every one of its points. The add-on does it once per object. It also leaves out the water surface while nobody sees it.',
+        picture: 'Water may appear 1-3 frames late.',
+      },
+      {
+        name: 'model_quick_animation', title: 'Quick animation of moving models', device: 'all', parts: ['GPU'],
+        text: 'Moving models are bent with a shorter program, and models that aren\'t drawn afterwards aren\'t bent at all.',
+        picture: 'Same picture.',
+      },
+      {
+        name: 'model_merge_equal_stones', title: 'Draw equal loose stones together', device: 'all', parts: ['GPU', 'CPU'], needs: 'model_place_once',
+        savesText: 'Only with many loose stones in view, as at the workbench.',
+        text: 'Each loose rough stone is drawn by itself, twice per frame, though there are only a few different models. Equal ones now go out as one draw: about 590 draws become 42.',
+        picture: 'Same picture.',
+      },
+    ],
+  },
+  {
+    title: 'Surfaces',
+    text: 'Shorter programs for the surface of gems, stones and other materials. They calculate the same result with fewer steps.',
+    options: [
+      {
+        name: 'shader_quick_cut_gems', title: 'Quick cut gems', device: 'all', parts: ['GPU'],
+        savesText: 'The larger the cut stones on the screen, the more. Nothing without them.',
+        text: 'Cut gems are the most expensive thing in the game: light is followed through all their facets for every pixel. A new program finds the facets faster and is about 10 times as quick. Building it takes about 20 seconds in the background, once; until then cut gems are as slow as without the add-on.',
+        picture: 'No visible change (0.08% difference).',
+      },
+      {
+        name: 'shader_short_materials', title: 'Short material programs', device: 'all', parts: ['GPU'],
+        text: 'Many materials calculate effects that are then multiplied by zero. Shortened versions leave those out where the settings of the object allow it. This needs the folder material_shaders, which is not part of the public version; without it the option does nothing.',
+        picture: 'No visible change.',
+      },
+      {
+        name: 'shader_quick_outline', title: 'Quick outline', device: 'all', parts: ['GPU'],
+        savesText: 'Only while something is marked.',
+        text: 'The outline round marked objects is calculated for the whole picture. Now pixels with nothing marked nearby are finished early.',
+        picture: 'Same picture.',
+      },
+      {
+        name: 'shader_plain_stone_depth', title: 'Simple depth for rough stones', device: 'all', parts: ['GPU'],
+        text: 'Before the real drawing, the game stores how far away everything is. For opaque rough stones that works without running a surface program. The gain is tiny.',
+        picture: 'Same picture.',
+      },
+    ],
+  },
+  {
+    title: 'Unused steps',
+    text: 'The game prepares pictures that nothing uses, or copies the picture without changing it. Those steps are left out.',
+    options: [
+      {
+        name: 'pass_skip_copies', title: 'Skip steps that only copy the picture', device: 'all', parts: ['GPU'],
+        text: 'Three full-screen steps often hand the picture on unchanged, for example the outline with nothing marked. Later steps read the original instead.',
+        picture: 'Only the last digit of colours differs.',
+      },
+      {
+        name: 'pass_skip_motion_picture', title: 'Skip the picture of movements', device: 'all', parts: ['GPU'],
+        text: 'The game records how every pixel moves, for motion blur, anti-aliasing and the like. With those off, nothing reads it.',
+        picture: 'Same picture. Does nothing while an effect that needs it is on, such as anti-aliasing or motion blur.',
+      },
+      {
+        name: 'pass_skip_depth_pyramid', title: 'Skip the depth pyramid', device: 'all', parts: ['GPU'],
+        text: 'A stack of ever smaller depth pictures only helps to shorten a list of lights for transparent things. It isn\'t calculated any more; the list gets a little longer but stays correct.',
+        picture: 'No difference seen. Does nothing while an effect that needs it is on, such as screen reflections.',
+      },
+    ],
+  },
+  {
+    title: 'Sending data to the graphics chip',
+    text: 'The Intel driver is slow at sending data and clearing memory the usual way. The add-on takes quicker ways to the same result.',
+    options: [
+      {
+        name: 'data_quick_upload', title: 'Quick sending', device: 'intel', parts: ['GPU', 'CPU'],
+        text: 'With the usual call, this driver keeps the chip busy for long. The add-on writes the data into a buffer of its own and lets the chip copy it. On other drivers it may bring nothing or be slower.',
+        picture: 'Same picture.',
+      },
+      {
+        name: 'data_quick_clear', title: 'Quick clearing', device: 'intel', parts: ['GPU'],
+        text: 'Buffers are cleared by copying zeros into them, because the driver\'s own clearing is slow.',
+        picture: 'Same picture.',
+      },
+    ],
+  },
+  {
+    title: 'Smoke, dust and second views',
+    text: 'Effects that are left out, and pictures that are redrawn less often. You may see the difference.',
+    options: [
+      {
+        name: 'visual_hide_smoke', degrades: true, title: 'No smoke', device: 'all', parts: ['GPU'],
+        savesText: 'Only while there is smoke.',
+        text: 'Four full-screen effects that together look like smoke are not drawn.',
+        picture: 'Smoke is missing.',
+      },
+      {
+        name: 'visual_hide_dust', degrades: true, title: 'No fine dust', device: 'all', parts: ['GPU'],
+        text: 'One kind of small transparent particles is not drawn, and the calculation that only they need is left out. They were once suspected of freezing the Intel HD 4400, which was never proven.',
+        picture: 'Some small particles are missing.',
+      },
+      {
+        name: 'visual_second_view_less_often', degrades: true, title: 'Redraw second views less often', device: 'all', parts: ['GPU'],
+        savesText: 'Only while a second view is drawn, which was rare in the measured places. While one is drawn it saves far more.',
+        text: 'Sometimes the game draws a second 3D view into a small picture, at full cost in every frame. Now it is redrawn only in every few frames. Shadows are always redrawn.',
+        picture: 'That small picture moves less smoothly.',
+        numbers: [{ name: 'visual_second_view_every_nth_frame', title: 'Redraw every N frames', min: 1, max: 60 }],
+      },
+    ],
+  },
+  {
+    title: 'Processor',
+    text: 'Less work for the processor and the graphics driver. This brings more frames only where the processor holds the game back; the estimate takes that into account.',
+    options: [
+      {
+        name: 'cpu_reuse_settings_buffers', title: 'Reuse small settings buffers', device: 'all', parts: ['CPU'],
+        text: 'For every draw the game creates small buffers, uses them once and throws them away. The add-on keeps them and hands them out again. How much that brings depends on the driver.',
+        picture: 'Same picture.',
+        numbers: [{ name: 'cpu_reuse_settings_buffers_in_place', title: 'Write in place (0 no, 1 yes)', min: 0, max: 1 }],
+      },
+      {
+        name: 'cpu_own_core_for_drawing', title: 'Own processor core for drawing', device: 'fewCores', parts: ['CPU'],
+        text: 'The thread that sends the drawing work gets one processor core for itself. All other threads of the game share the rest.',
+        picture: 'Same picture.',
+      },
+      {
+        name: 'cpu_remember_windows_version', title: 'Remember the Windows version', device: 'intel', parts: ['CPU'],
+        savesText: 'Less while "Quick sending" is on.',
+        text: 'The Intel driver asks Windows for its version about 90 times per frame. The add-on answers from memory. Drivers that never ask aren\'t touched.',
+        picture: 'Same picture.',
+      },
+      {
+        name: 'cpu_reuse_particle_buffers', title: 'Reuse particle buffers', device: 'all', parts: ['CPU'],
+        text: 'Twice per frame the game makes a new buffer for its particles. Finished ones are used again.',
+        picture: 'Same picture.',
+      },
+      {
+        name: 'cpu_no_extra_flush', title: 'No extra sending', device: 'hd4400', parts: ['CPU'], needs: 'freeze_monitor',
+        text: '"Watch for freezes" sends the work in portions. The usual extra command after each portion isn\'t needed on the Intel HD 4400. Another driver might hold work back without it, which could cause false freeze reports.',
+        picture: 'Same picture.',
+      },
+    ],
+  },
+  {
+    title: 'Crash fixes',
+    isCrashFixes: true,      // only turned on by "Crash fixes" at the top, not for speed; can't be set to Switch
+    text: 'Some effects can keep the Intel HD 4400 busy for seconds until Windows resets the driver and the game crashes. These options prevent that. "Crash fixes" at the top turns them on or off together, whatever the preset. Leave them on unless you know your device doesn\'t need them.',
+    options: [
+      {
+        name: 'freeze_monitor', title: 'Watch for freezes', device: 'hd4400', parts: ['GPU', 'CPU'],
+        savesText: 'Nothing. Costs 1.0-2.7 ms of processor time per frame. Not part of the estimate.',
+        text: 'Sends the work to the graphics chip in portions and watches whether it gets stuck. Both freezes since the particles were blocked happened with this off.',
+        picture: 'Same picture.',
+        numbers: [
+          { name: 'freeze_monitor_jobs_per_portion', title: 'Jobs per portion', min: 1, max: 5000 },
+          { name: 'freeze_monitor_stuck_after_ms', title: 'Counts as stuck after (ms)', min: 100, max: 9000 },
+        ],
+      },
+      {
+        name: 'freeze_auto_block', title: 'Turn off effects that get stuck', device: 'hd4400', parts: ['GPU'], needs: 'freeze_monitor',
+        savesText: 'Nothing, it prevents crashes.',
+        text: 'If the chip gets stuck in a particle effect, the effect is turned off. It is noted in the settings file while the game still hangs, so it stays off at the next start even if the game crashes. This can\'t help when the crash comes before the time above is over, or when it isn\'t clear which effect is stuck.',
+        picture: 'An effect may disappear after a freeze.',
+      },
+      {
+        name: 'freeze_block_particles', title: 'Block the known culprits', device: 'hd4400', parts: ['GPU'],
+        savesText: 'Nothing, it prevents crashes.',
+        text: 'Never draws the particle effects that froze the chip while drilling, chiseling and extracting, at any quality level of the game. Other graphics chips can probably draw them without trouble.',
+        picture: 'Glowing particles, shimmer and flying rock chips are missing.',
+      },
+    ],
+  },
+];
+
+// ---------- Measured places ----------
+const average = values => values.reduce((sum, value) => sum + value, 0) / values.length;
+const measuredIn = name => PLACES.filter(place => place.measured.includes(name));
+
+// The lines of a place (see PLACES) for the chosen resolution. The processor's work doesn't depend on it.
+let resolution = MEASURED_RESOLUTION;
+const pixelsOf = percent => (percent / 100) ** 2;
+const growth = atFull => 1 + (atFull - 1) * (pixelsOf(resolution) - pixelsOf(MEASURED_RESOLUTION)) / (1 - pixelsOf(MEASURED_RESOLUTION));
+function linesOf(place, part) {
+  if (part === 'cpu' || resolution === MEASURED_RESOLUTION) return place[part];
+  // The NVIDIA upscaler takes the same time at any resolution below 100%, and only runs without the game's anti-aliasing. So what turning that off saves is its whole time less the upscaler's.
+  const upscaler = place.gpu.find(([names]) => names.includes('engine_no_nis_upscaler'))?.[1] || 0, upscalerNow = resolution < 100 ? upscaler : 0;
+  const ownMs = name => Math.abs(place.gpu.find(([names]) => names[0] === name)?.[1] || 0);
+  const lines = place.gpu.filter(([names]) => names.length).map(([names, ms, unsure]) => {
+    if (names.includes('engine_no_nis_upscaler')) return [names, upscalerNow, resolution < 100 ? unsure : 0];
+    // A line of several options is about work of the one that saves least, so it grows like that one.
+    const least = names.reduce((a, b) => ownMs(b) < ownMs(a) ? b : a), times = growth(growthAtFull(least));
+    return [names, names.join() === 'engine_no_antialiasing' ? times * (ms + upscaler) - upscalerNow : times * ms, times * unsure];
+  });
+  const everythingOn = growth(GROWTH_EVERYTHING_ON) * place.gpu.reduce((sum, [, ms]) => sum + ms, 0);
+  return [[[], everythingOn - lines.reduce((sum, [, ms]) => sum + ms, 0), 0], ...lines];
+}
+const unsureOf = (place, part, name) => place.unsure[part][name] * (part === 'cpu' ? 1 : name === 'engine_no_nis_upscaler' ? Number(resolution < 100) : growth(growthAtFull(name)));
+
+// Time of one part ('gpu' or 'cpu') with these options on (a Set of names)
+const partMs = (place, part, on) => linesOf(place, part).reduce((sum, [names, ms]) => sum + (names.every(name => on.has(name)) ? ms : 0), 0);
+// The longer one of graphics chip and processor sets the pace, softly: near the same length, both count. The same formula as frameOf in bench.py.
+function frameMs(place, on) {
+  const [gaps, waits, sharedCore, least, sharpness] = place.frame.map(Math.exp);
+  const ownCore = on.has('cpu_own_core_for_drawing') || !place.measured.includes('cpu_own_core_for_drawing');
+  const times = [gaps * partMs(place, 'gpu', on), waits * partMs(place, 'cpu', on) * (ownCore ? 1 : sharedCore), least], power = 2 + sharpness, longest = Math.max(...times);
+  return longest * times.reduce((sum, time) => sum + (time / longest) ** power, 0) ** (1 / power);
+}
+// What these options save in every place where they were measured, while the options in "on" are on, too
+function savedIn(names, part, on) {
+  const without = new Set([...on].filter(name => !names.includes(name))), withThem = new Set([...on, ...names]);
+  return PLACES.filter(place => names.some(name => place.measured.includes(name))).map(place => {
+    const saved = partMs(place, part, without) - partMs(place, part, withThem);
+    const unsure = names.length === 1 ? unsureOf(place, part, names[0]) : 2 * Math.hypot(...linesOf(place, part).filter(([needed]) => needed.some(name => names.includes(name)) && needed.every(name => withThem.has(name))).map(line => line[2]));
+    return { place, unsure, value: saved < 0 && saved >= -unsure ? 0 : saved };      // a loss smaller than the uncertainty is none
+  });
+}
+// What a group saves by itself, but not on top of the others, because they avoid the same work: it stays saved as long as one of them is on.
+// So with two groups on, both of their own savings and the shared part once make up the total.
+const totalSaved = (part, on) => PLACES.map(place => ({ place, unsure: 0, value: partMs(place, part, new Set()) - partMs(place, part, on) }));
+const sharedSavings = (names, part, onTop) => totalSaved(part, new Set(names)).map((alone, index) => ({ ...alone, value: Math.max(0, alone.value - onTop[index].value) }));
+// Smallest and largest value, or the average where the places hardly differ. explains: the text below it when nearly all of the difference is one between near and far places.
+function rangeOf(results, leastDifference) {
+  const values = results.map(result => result.value), min = Math.min(...values), max = Math.max(...values), middle = average(values);
+  if (max - min <= Math.max(leastDifference, 0.2 * max, ...results.map(result => result.unsure || 0))) return { min: middle, max: middle, explains: '' };
+  const near = results.filter(result => result.place.kind === 'near').map(result => result.value), far = results.filter(result => result.place.kind === 'far').map(result => result.value);
+  let explains = '';
+  if (near.length && far.length && values.length > 2) {
+    const all = values.reduce((sum, value) => sum + (value - middle) ** 2, 0), between = near.length * (average(near) - middle) ** 2 + far.length * (average(far) - middle) ** 2;
+    if (between >= 0.8 * all) explains = average(near) < average(far) ? `${KINDS.near} vs ${KINDS.far}` : `${KINDS.far} vs ${KINDS.near}`;
+  }
+  return { min, max, explains };
+}
+
+// The page shows what saves most first. Options and groups without savings come last, in the order above.
+const everything = new Set(GROUPS.flatMap(group => group.options).map(option => option.name));
+const sortValue = (option, part = 'gpu') => measuredIn(option.name).length ? average(savedIn([option.name], part, everything).map(result => result.value)) : option.savesMs || 0;
+const sortSum = options => options.reduce((sum, option) => sum + Math.max(0, sortValue(option)), 0);
+GROUPS.sort((a, b) => sortSum(b.options) - sortSum(a.options));
+for (const group of GROUPS) {
+  const part = group.options.every(option => option.parts.join() === 'CPU') ? 'cpu' : 'gpu';
+  group.options.sort((a, b) => sortValue(b, part) - sortValue(a, part));
+}
+
+
+// ==================== SETTINGS ====================
+
+const OFF = 0, ON = 1, SWITCH = 2;
+const STATE_NAMES = ['Off', 'On', 'Switch'];
+
+const byId = id => document.getElementById(id);
+const allOptions = GROUPS.flatMap(group => group.options);
+const optionNamed = name => allOptions.find(option => option.name === name);
+const crashFixes = GROUPS.find(group => group.isCrashFixes).options;
+const isCrashFix = option => crashFixes.includes(option);          // does nothing else
+
+// The settings file as text, and what this page can change in it.
+const template = byId('template').textContent.trim() + '\n';
+const measuredNumbers = readSettings(template);
+const settings = readSettings(template);       // name -> value, for example settings.toggle_seconds = '5'. The page changes these.
+const changeableNames = ['toggle_seconds', 'settings_reload_seconds', ...allOptions.map(option => option.name), ...allOptions.flatMap(option => option.numbers || []).map(number => number.name)];
+let chosenPreset = PRESETS[0];
+let crashFixesOffByNone = false;
+
+function readSettings(text) {
+  const values = {};
+  for (const [, name, value] of text.matchAll(/^[ \t]*([a-z_]+)[ \t]*=(.*)$/gm)) {
+    if (!(name in values)) values[name] = value.trim();      // the add-on uses the first one, too
+  }
+  return values;
+}
+
+const stateOf = option => Number(settings[option.name]);
+
+// Is it on (or switching), and what it needs, too?
+function isWorking(option) {
+  return stateOf(option) !== OFF && (!option.needs || isWorking(optionNamed(option.needs)));
+}
+// Is it on all the time, and what it needs, too?
+function isAlwaysOn(option) {
+  return stateOf(option) === ON && (!option.needs || isAlwaysOn(optionNamed(option.needs)));
+}
+
+const isOnlyForCpu = option => option.parts.join() === 'CPU';
+
+// An option is on when there is a reason for it: the preset wants it for speed, or the crash fixes are on and it is one. So one reason going away doesn't turn off what the other still wants.
+function stateInPreset(option, preset) {
+  const forSpeed = !isCrashFix(option) && preset.devices.includes(option.device) && (byId('cpu').checked || !isOnlyForCpu(option)) && !(byId('keep-look').checked && option.degrades);
+  const forSafety = byId('crash-fixes').checked && (isCrashFix(option) || option.fixesCrash);
+  return forSpeed || forSafety ? ON : OFF;
+}
+function applyPreset(preset) {
+  // "None" turns off the crash fixes, too. The next preset brings them back if they were on before.
+  if (preset.noCrashFixes) {
+    if (byId('crash-fixes').checked) crashFixesOffByNone = true;
+    byId('crash-fixes').checked = false;
+  } else if (crashFixesOffByNone) {
+    byId('crash-fixes').checked = true;
+    crashFixesOffByNone = false;
+  }
+  const keepCrashFixes = !preset.noCrashFixes && byId('crash-fixes').indeterminate;       // some of them were chosen one by one
+  chosenPreset = preset;
+  for (const option of allOptions) {
+    if (!(keepCrashFixes && isCrashFix(option))) settings[option.name] = stateInPreset(option, preset);
+  }
+}
+// The crash fixes don't matter here, except for "None".
+function matchesPreset(preset) {
+  return allOptions.every(option => (isCrashFix(option) && !preset.noCrashFixes) || stateOf(option) === (preset.noCrashFixes ? OFF : stateInPreset(option, preset)));
+}
+
+const namesOf = options => new Set(options.map(option => option.name));
+// The estimated speed-up: { text, explains }
+function speedup(workingOptions) {
+  // Always from the lowest to the highest place, not averaged as the savings are: next to the total in ms, an average would look like a wrong calculation.
+  const on = namesOf(workingOptions), results = PLACES.map(place => ({ place, value: frameMs(place, new Set()) / frameMs(place, on) }));
+  const values = results.map(result => result.value), min = Math.min(...values).toFixed(1), max = Math.max(...values).toFixed(1);
+  return { text: min === max ? min + 'x' : `${min}x-${max}x`, explains: min === max ? '' : rangeOf(results, 0.15).explains };
+}
+
+
+// ==================== PAGE ====================
+
+const digits = ms => ms.toFixed(1).replace('-0.0', '0.0').replace('-', '\u2212');
+
+const stateButtons = canSwitch => '<span class="states">' + STATE_NAMES.map((name, state) =>
+  `<button data-state="${state}" ${state === SWITCH && !canSwitch ? 'disabled' : ''}>${name}</button>`).join('') + '</span>';
+
+const partTags = parts => ['GPU', 'CPU'].filter(part => parts.includes(part)).map(part => `<span class="tag">${part}</span>`).join('');
+const deviceTag = device => `<span class="tag" title="${DEVICES[device].text}">${DEVICES[device].title}</span>`;
+
+const restartTag = text => `<span class="tag restart">${text}</span>`;
+function groupRestartTag(group) {
+  const count = group.options.filter(option => option.needsRestart).length;
+  if (count === 0) return '';
+  return restartTag(count === group.options.length ? 'Requires restart' : 'Partly requires restart');
+}
+
+const numberInput = number =>
+  `<label>${number.title} <input type="number" data-number="${number.name}" min="${number.min}" max="${number.max}"></label>`;
+
+// "3.1-15.0 ms"; results: what savedIn returns
+function rangeText(results) {
+  if (results.every(result => Math.abs(result.value) < 0.005)) return { text: 'nothing', explains: '' };
+  const values = results.map(result => result.value), unsure = Math.max(0.1, ...results.map(result => result.unsure));
+  return Math.min(...values) >= 0 && Math.max(...values) <= unsure ? { text: `under ${digits(unsure)} ms`, explains: '' } : clearRangeText(results);
+}
+function clearRangeText(results) {
+  const { min, max, explains } = rangeOf(results, 0.15), low = digits(min), high = digits(max);
+  return low === high ? { text: `about ${high} ms`, explains: '' } : { text: low + (min < 0 ? ' to ' : '-') + high + ' ms', explains };
+}
+// The options that are on now. For one that is off: what it would save together with them and what it needs.
+const togetherWith = option => new Set([...namesOf(allOptions.filter(isWorking)), ...neededBy(option)]);
+const neededBy = option => option.needs ? [option.needs, ...neededBy(optionNamed(option.needs))] : [];
+const withLine = (text, explains) => text + (explains ? `<br>${explains}` : '');
+
+function savingsShort(option) {
+  if (measuredIn(option.name).length) {
+    const part = isOnlyForCpu(option) ? 'cpu' : 'gpu', { text, explains } = rangeText(savedIn([option.name], part, togetherWith(option)));
+    return withLine(`saves ${text}${part === 'cpu' ? ' (CPU)' : ''}`, explains);
+  }
+  if (option.savesMs) return `saves ${digits(option.savesMs)} ms`;
+  return isCrashFix(option) ? 'crash fix' : 'see details';
+}
+function savingsLong(option) {
+  const more = option.savesText ? `<p>${option.savesText}</p>` : '';
+  if (!measuredIn(option.name).length) return (option.savesMs ? `<p>${digits(option.savesMs)} ms per frame, measured by itself. Not part of the estimate.</p>` : '') + more;
+  const results = ['gpu', 'cpu'].map(part => savedIn([option.name], part, togetherWith(option)));
+  const row = (title, list) => `<tr><td>${title}</td>${list.map(result => `<td>${digits(result.value)}</td>`).join('')}</tr>`;
+  const converted = resolution === MEASURED_RESOLUTION ? '' : `, converted from ${MEASURED_RESOLUTION}% to ${resolution}% resolution`;
+  const minus = results.flat().some(result => result.value < 0) ? ' Minus: it takes longer.' : '';
+  return `<p>In ms per frame, together with the options that are on now${converted}.${minus}</p>
+    <table class="places"><tr><td></td>${results[0].map(result => `<th>${result.place.name}</th>`).join('')}</tr>${row('Graphics chip', results[0])}${row('Processor', results[1])}</table>${otherNumbers(option)}${more}`;
+}
+// The savings were measured with the numbers of the template. With another one they aren't right any more, so say so.
+function otherNumbers(option) {
+  const changed = (option.numbers || []).filter(number => Number(settings[number.name]) !== Number(measuredNumbers[number.name]));
+  return changed.length ? `<p>Measured with ${changed.map(number => `"${number.title}" at ${measuredNumbers[number.name]}`).join(' and ')}; your number isn't in the calculation.</p>` : '';
+}
+
+function optionHtml(option) {
+  return `
+    <details class="option" data-option="${option.name}">
+      <summary>
+        <span><h3>${option.title}${option.label ? ` <span class="tag label">${option.label}</span>` : ''}</h3><span class="warning"></span></span>
+        <span>${partTags(option.parts)}</span>
+        <span>${deviceTag(option.device)}${option.needsRestart ? restartTag('Requires restart') : ''}</span>
+        <small class="saves">${savingsShort(option)}</small>
+        ${stateButtons(!isCrashFix(option))}
+        ${option.numbers ? `<div class="numbers">${option.numbers.map(numberInput).join('')}</div>` : ''}
+      </summary>
+      <div class="option-text">
+        <p>${option.text}</p>
+        <table>
+          <tr><td>Saves</td><td class="saves-long">${savingsLong(option)}</td></tr>
+          <tr><td>Picture</td><td>${option.picture}</td></tr>
+          <tr><td>Probably helps</td><td>${DEVICES[option.device].title}. ${DEVICES[option.device].text}</td></tr>
+          ${option.needs ? `<tr><td>Needs</td><td>${optionNamed(option.needs).title}</td></tr>` : ''}
+          <tr><td>In the file</td><td><code>${option.name}</code></td></tr>
+        </table>
+      </div>
+    </details>`;
+}
+
+function groupHtml(group, index) {
+  const devices = Object.keys(DEVICES).filter(device => group.options.some(option => option.device === device));
+  return `
+    <details class="group" data-group="${index}">
+      <summary>
+        <h2>${group.title} <small class="count"></small></h2>
+        <span>${partTags(group.options.flatMap(option => option.parts))}</span>
+        <span>${devices.map(deviceTag).join('')}${groupRestartTag(group)}</span>
+        <small class="saves"></small>
+        ${stateButtons(!group.isCrashFixes)}
+      </summary>
+      <p class="group-text">${group.text}</p>
+      ${group.options.map(optionHtml).join('')}
+    </details>`;
+}
+
+// Marks the button of the current state. state -1: none, because the options of a group differ.
+function markState(summary, state) {
+  for (const button of summary.querySelectorAll('[data-state]')) markButton(button, Number(button.dataset.state) === state);
+}
+function markButton(button, isChosen) {
+  button.classList.toggle('chosen', isChosen);
+  button.setAttribute('aria-pressed', isChosen);
+}
+
+// Shows the current settings everywhere on the page.
+function updatePage() {
+  updateEngineFile();
+  for (const option of allOptions) {
+    const row = document.querySelector(`[data-option="${option.name}"]`);
+    const needed = option.needs && optionNamed(option.needs);
+    markState(row.querySelector('summary'), stateOf(option));
+    row.classList.toggle('not-working', !isWorking(option));
+    if (measuredIn(option.name).length) {                    // depends on what else is on
+      row.querySelector('.saves').innerHTML = savingsShort(option);
+      row.querySelector('.saves-long').innerHTML = savingsLong(option);
+    }
+    row.querySelector('.warning').textContent = needed && stateOf(option) !== OFF && !isWorking(needed) ? `Does nothing while "${needed.title}" is off.` : '';
+  }
+
+  GROUPS.forEach((group, index) => {
+    const summary = document.querySelector(`[data-group="${index}"] > summary`);
+    const states = group.options.map(stateOf);
+    const allEqual = states.every(state => state === states[0]);
+    markState(summary, allEqual ? states[0] : -1);
+    summary.querySelector('.count').textContent = `${states.filter(state => state !== OFF).length} of ${states.length} on`;
+    // The uncertainties of a whole group add up, so one place with a clear result is enough here.
+    const working = group.options.filter(isWorking).map(option => option.name), part = group.options.every(isOnlyForCpu) ? 'cpu' : 'gpu';
+    const results = savedIn(working, part, namesOf(allOptions.filter(isWorking))), isClear = results.some(result => result.value > Math.max(0.1, result.unsure));
+    const range = isClear && clearRangeText(results);
+    const shared = range ? sharedSavings(working, part, results) : [], isShared = shared.some(result => result.value >= 1);
+    summary.querySelector('.saves').innerHTML = range ? withLine(`saves ${range.text}${part === 'cpu' ? ' (CPU)' : ''}`, range.explains)
+      + (isShared ? `<br><span title="Other groups that are on avoid the same work. This part stays saved as long as one of them is on; the total at the top counts it once.">+ ${clearRangeText(shared).text} shared</span>` : '') : '';
+  });
+
+  // The box at the top follows the options: on, off, or neither when only some are on.
+  const crashFixesOn = crashFixes.filter(option => stateOf(option) === ON).length;
+  byId('crash-fixes').checked = crashFixesOn === crashFixes.length;
+  byId('crash-fixes').indeterminate = crashFixesOn > 0 && crashFixesOn < crashFixes.length;
+
+  // Turned on by hand, such an option makes the box untrue.
+  if (allOptions.some(option => option.degrades && stateOf(option) !== OFF)) byId('keep-look').checked = false;
+
+  // Two presets can turn on the same options. Then the one that was clicked is marked.
+  const currentPreset = matchesPreset(chosenPreset) ? chosenPreset : PRESETS.find(matchesPreset);
+  byId('presets').querySelectorAll('button').forEach((button, index) => markButton(button, PRESETS[index] === currentPreset));
+
+  for (const input of document.querySelectorAll('[data-number]')) input.value = settings[input.dataset.number];
+
+  const somethingSwitches = allOptions.some(option => stateOf(option) === SWITCH);
+  const speed = speedup(allOptions.filter(isWorking));
+  byId('speed').textContent = speed.text;
+  byId('speed-explains').textContent = speed.explains;
+  const on = namesOf(allOptions.filter(isWorking)), total = totalSaved('gpu', on).map(result => result.value), least = digits(Math.min(...total)), most = digits(Math.max(...total));
+  byId('speed-total').textContent = Math.max(...total) >= 0.1 ? `saves ${least === most ? most : `${least}-${most}`} ms in total (GPU)` : '';
+  byId('place-frames').innerHTML = '<tr><td></td><th>Everything off</th><th>Your choices</th><th>Frame rate</th></tr>' + PLACES.map(place => {
+    const before = frameMs(place, new Set()), after = frameMs(place, on);
+    return `<tr><td>${place.name}</td><td>${digits(before)} ms</td><td>${digits(after)} ms</td><td>${(before / after).toFixed(1)}x</td></tr>`;
+  }).join('');
+  byId('speed-off').textContent = somethingSwitches ? `While switching, ${speedup(allOptions.filter(isAlwaysOn)).text} in the off steps.` : '';
+}
+
+// Without a chosen file, Save always makes a new one. With a chosen file, it can only be pressed when that would change something in it.
+function updateSaveButton() {
+  const canSave = !openFile || putSettingsInto(openFileText) !== openFileText;
+  byId('save').disabled = !canSave;
+  byId('save').textContent = canSave ? 'Save' : 'Saved';
+  return canSave;
+}
+
+function showMessage(text) { byId('message').textContent = text; }
+
+// After every click that changes a setting. Only Save writes something.
+function settingsChanged() {
+  updatePage();
+  const canSave = updateSaveButton();
+  showMessage(openFile && canSave ? `Not saved yet. Save writes your changes into ${openFile.name}.` : '');
+}
+
+// Fill in the page once.
+byId('presets').innerHTML = PRESETS.map(preset => `<button>${preset.title}</button>`).join(' <span aria-hidden="true">&gt;</span> ');
+byId('groups').innerHTML = GROUPS.map(groupHtml).join('');
+for (const span of document.querySelectorAll('.place-count')) span.textContent = PLACES.length;
+byId('place-names').textContent = PLACES.map(place => place.name.toLowerCase()).join(', ');
+byId('resolution').innerHTML = RESOLUTIONS.map(percent => `<option value="${percent}">${percent}%</option>`).join('');
+byId('resolution').value = MEASURED_RESOLUTION;             // a browser may remember the last choice
+byId('resolution').addEventListener('change', event => { resolution = Number(event.target.value); updatePage(); });
+
+// Off, On, Switch of an option or of a whole group
+byId('groups').addEventListener('click', event => {
+  const button = event.target.closest('[data-state]');
+  if (!button) return;
+  event.preventDefault();                       // don't fold or unfold
+  const row = button.closest('details');
+  const changed = row.dataset.option ? [optionNamed(row.dataset.option)] : GROUPS[row.dataset.group].options;
+  for (const option of changed) settings[option.name] = Number(button.dataset.state);
+  settingsChanged();
+});
+
+// Number fields: whole numbers between min and max; anything else goes back to the last value.
+document.addEventListener('change', event => {
+  const input = event.target, name = input.dataset.number;
+  if (!name) return;
+  if (input.value !== '') settings[name] = Math.min(input.max, Math.max(input.min, Math.round(input.value)));
+  settingsChanged();
+});
+
+byId('presets').querySelectorAll('button').forEach((button, index) => button.addEventListener('click', () => {
+  applyPreset(PRESETS[index]);
+  settingsChanged();
+}));
+
+// Only the crash fixes change, all other choices stay. One that also saves time stays on if the preset wants it.
+byId('crash-fixes').addEventListener('change', () => {
+  crashFixesOffByNone = false;
+  const on = byId('crash-fixes').checked;
+  for (const option of allOptions.filter(option => isCrashFix(option) || option.fixesCrash)) {
+    if (on) settings[option.name] = ON;
+    else if (stateInPreset(option, chosenPreset) === OFF) settings[option.name] = OFF;
+  }
+  settingsChanged();
+});
+
+// Only the processor options change, all other choices stay.
+byId('cpu').addEventListener('change', () => {
+  for (const option of allOptions.filter(isOnlyForCpu)) settings[option.name] = stateInPreset(option, chosenPreset);
+  settingsChanged();
+});
+
+// Only the options that make the picture worse change, all other choices stay.
+byId('keep-look').addEventListener('change', () => {
+  for (const option of allOptions.filter(option => option.degrades)) settings[option.name] = stateInPreset(option, chosenPreset);
+  settingsChanged();
+});
+
+
+// ==================== FILE ====================
+
+// Puts the current settings into the text of a settings file. Everything else in it stays as it is.
+function putSettingsInto(text) {
+  const found = readSettings(text);
+  const newText = text.replace(/^[ \t]*([a-z_]+)[ \t]*=.*$/gm, (line, name) => changeableNames.includes(name) ? `${name}=${settings[name]}` : line);
+
+  // Settings the file doesn't have yet go to the top of it.
+  const missing = Object.keys(settings).filter(name => !(name in found) && name !== 'settings_file');
+  if (!missing.length) return newText;
+  return newText.replace('[perf_addon]', ['[perf_addon]', ...missing.map(name => `${name}=${settings[name]}`)].join('\r\n'));
+}
+
+// Save writes into the file that was chosen, or downloads a new one.
+byId('save').addEventListener('click', () => {
+  if (openFile) writeOpenFile(); else downloadFile();
+});
+
+function download(name, text) {
+  const link = document.createElement('a');
+  // line ends as Windows writes them
+  link.href = URL.createObjectURL(new Blob([text.replaceAll('\n', '\r\n')], { type: 'application/octet-stream' }));
+  link.download = name;
+  link.click();
+}
+function downloadFile() {
+  download('perf_addon.ini', putSettingsInto(template));
+  showMessage('Saved as perf_addon.ini. Replace the old settings file with it; a running game takes it over within a few seconds. If the old one has a path after settings_file, or a line freeze_auto_block_shaders, copy that over.');
+}
+
+// ---------- Engine.ini, for playing without the add-on ----------
+// Only options that are always on: Unreal's file can't switch.
+const engineIniOptions = () => allOptions.filter(option => option.engineIni && stateOf(option) === ON);
+
+function engineIniText() {
+  return ['[SystemSettings]', ...engineIniOptions().map(option => option.engineIni + (option.engineIniNumber ? settings[option.engineIniNumber] : ''))].join('\n') + '\n';
+}
+
+byId('save-engine-file').addEventListener('click', () => download('Engine.ini', engineIniText()));
+
+byId('engine-file-info').addEventListener('click', () => {
+  const box = byId('engine-file');
+  box.hidden = !box.hidden;
+  byId('engine-file-info').setAttribute('aria-expanded', !box.hidden);
+  // The box stands in the page below the top bar. Scrolled further down, it would open out of sight: go back to it.
+  const covered = byId('top').getBoundingClientRect().bottom + 16 - box.getBoundingClientRect().top;
+  if (!box.hidden && covered > 0) window.scrollBy(0, -covered);
+});
+
+function updateEngineFile() {
+  const count = engineIniOptions().length;
+  byId('save-engine-file').disabled = count === 0;
+  byId('engine-file-count').textContent = count ? `With your choices the file has ${count} of ${allOptions.filter(option => option.engineIni).length} settings.` : 'No engine setting is on, so there is nothing to save.';
+}
+
+// ---------- Save into a file directly ----------
+// Only some browsers can do this (Chrome and Edge). They ask for permission first. In all others the box is hidden, and there is the Save button.
+
+let openFile = null;                            // the file that Save writes into
+let openFileText = '';                          // what is in it
+
+byId('direct').hidden = !window.showOpenFilePicker;
+
+byId('choose-file').addEventListener('click', () => {
+  if (openFile) {
+    setOpenFile(null, '');
+    showMessage('Save makes a new file again.');
+  } else {
+    chooseFile();
+  }
+});
+
+function setOpenFile(file, text) {
+  openFile = file;
+  openFileText = text;
+  updateSaveButton();
+  if (file) byId('direct').open = false;
+  byId('choose-file').textContent = file ? 'Stop using ' + file.name : 'Choose settings file';
+}
+
+async function chooseFile() {
+  try {
+    const [file] = await showOpenFilePicker({ types: [{ description: 'Settings file', accept: { 'text/plain': ['.ini'] } }] });
+    const text = await readText(file);
+    const permission = await file.requestPermission({ mode: 'readwrite' });
+    if (permission !== 'granted') {
+      showMessage('Without permission the file can\'t be changed. Use Save instead.');
+    } else if (!takeSettingsFrom(text)) {
+      showMessage(file.name + ' is not a settings file with the current option names. Use Save to make a new one.');
+    } else {
+      setOpenFile(file, text);
+      updatePage();
+      showMessage(`The page now shows the settings from ${file.name}. Save writes your changes into it.`);
+    }
+  } catch (error) {
+    showMessage(error.name === 'AbortError' ? 'No file chosen. Use Save instead.' : 'The browser can\'t change this file. Use Save instead.');
+  }
+}
+
+const readText = async file => (await file.getFile()).text();
+
+// Shows the settings of a file on the page. Returns false if it isn't a settings file of this add-on.
+function takeSettingsFrom(text) {
+  const found = readSettings(text);
+  found.engine_skip_hidden_objects ??= found.hidden_skip_objects;       // its name in older files
+  if (!text.includes('[perf_addon]') || !allOptions.some(option => option.name in found)) return false;
+  for (const name of changeableNames) {
+    const value = parseInt(found[name], 10);
+    if (!Number.isNaN(value)) settings[name] = value;
+  }
+  for (const option of allOptions) {            // anything but 0 and 2 means on
+    if (stateOf(option) !== OFF && (stateOf(option) !== SWITCH || isCrashFix(option))) settings[option.name] = ON;
+  }
+  byId('cpu').checked = allOptions.some(option => isOnlyForCpu(option) && stateOf(option) !== OFF);
+  const speedOptionsOn = allOptions.filter(option => !isCrashFix(option) && stateOf(option) !== OFF);
+  byId('keep-look').checked = speedOptionsOn.length > 0 && !speedOptionsOn.some(option => option.degrades);
+  return true;
+}
+
+async function writeOpenFile() {
+  try {
+    const newText = putSettingsInto(await readText(openFile));    // read it again: the add-on may have added a line
+    const stream = await openFile.createWritable();
+    await stream.write(newText);
+    await stream.close();
+    setOpenFile(openFile, newText);
+    showMessage(`Saved to ${openFile.name} at ${new Date().toLocaleTimeString()}. A running game takes it over within a few seconds.`);
+  } catch (error) {
+    setOpenFile(null, '');
+    showMessage('The file could not be changed. Your choices are still here; press Save again to download them as a new file.');
+  }
+}
+
+updatePage();
+</script>
+</body>
+</html>

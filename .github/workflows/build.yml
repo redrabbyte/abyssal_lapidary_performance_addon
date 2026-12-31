@@ -1,0 +1,19 @@
+name: build
+on: [push, pull_request, workflow_dispatch]
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+      - run: gcc --version
+      - run: sh build.sh out
+      - uses: actions/upload-artifact@v7
+        with:
+          name: abyssal_lapidary_performance_addon
+          path: out
+          if-no-files-found: error

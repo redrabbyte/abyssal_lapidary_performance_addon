@@ -1,0 +1,37 @@
+# made from the game's own shaders: not for the public
+material_shaders/
+spec.txt
+
+# made on the player's computer from the game's own shaders (src/recipes.h): not for the public
+made/
+
+# optional debug DLL, its settings and what it records
+debug.dll
+debug.ini
+trace/
+*.log
+*.csv
+*.shd
+*.bin
+*.raw
+
+# build output (sh build.sh)
+out/
+/shaders/
+*.cso
+*.dll
+*.exe
+*.o
+*.obj
+*.pdb
+
+# local tools and copies
+before-*
+*.before-*
+*.bak
+*.tmp
+__pycache__/
+.claude/
+.vscode/
+Thumbs.db
+desktop.ini
