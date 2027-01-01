@@ -39,7 +39,7 @@ Use the [settings page](https://redrabbyte.github.io/abyssal_lapidary_performanc
 
 **Uninstall:** delete `d3d11.dll` and `perf_addon\`.
 
-The DLL is unsigned. Windows Defender has flagged a local build as `Trojan:Win32/Wacatac.C!ml`, a machine learning detection. If you don't want to trust the binary, build it from source.
+The DLL is unsigned. Windows Defender once flagged a local build as `Trojan:Win32/Wacatac.C!ml`, a machine learning detection. If you don't want to trust the binary, build it from source.
 
 ## Build from source
 

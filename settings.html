@@ -68,8 +68,10 @@
   #direct { padding: 10px 14px; }
   #direct > summary { display: flex; padding: 0; color: var(--soft-text); }
   #direct > summary:hover span { text-decoration: underline; }
-  #direct button { order: -1; color: var(--text); }      /* before the arrow */
+  #direct > summary button { order: -1; color: var(--text); }      /* before the arrow */
   #direct > div { margin-top: 12px; }
+  .stub { display: flex; gap: 12px; align-items: start; margin: 6px 0; }
+  .stub pre { margin: 0; padding: 8px 12px; background: var(--inside); border: 1px solid var(--line); border-radius: 6px; font: .9rem/1.5 Consolas, monospace; user-select: all; }
   #direct ol, #engine-file ol { margin: 6px 0 12px; padding-left: 1.4em; }
 
   /* The options: a group is a <details>, and so is each option in it */
@@ -150,8 +152,10 @@
       <p>Choose your settings file, and Save writes into it instead of downloading a new one. Browsers don't allow that for files below <code>Program Files</code>, where Steam usually installs games. If your game is there, move the settings to another folder first:</p>
       <ol>
         <li>Press Save and move the downloaded <code>perf_addon.ini</code> to a folder of your own, such as Documents.</li>
-        <li>Hold Shift, right-click the moved file and choose "Copy as path".</li>
-        <li>In the game folder, open <code>GCMC\Binaries\Win64\perf_addon\perf_addon.ini</code> with Notepad, paste the path after <code>settings_file=</code> (with or without quotes) and save. The game now reads the moved file.</li>
+        <li>In the game folder, open <code>GCMC\Binaries\Win64\perf_addon\perf_addon.ini</code> with Notepad and replace everything in it with these two lines:
+          <div class="stub"><pre id="stub">[perf_addon]
+settings_file=C:\Path\to\your\perf_addon.ini</pre><button id="copy-stub">Copy</button></div></li>
+        <li>Hold Shift, right-click the moved file and choose "Copy as path". Paste that over the example path after <code>settings_file=</code> (quotes are fine) and save. The game now reads all settings from the moved file.</li>
       </ol>
     </div>
   </details>
@@ -1146,6 +1150,17 @@ byId('choose-file').addEventListener('click', () => {
   } else {
     chooseFile();
   }
+});
+
+byId('copy-stub').addEventListener('click', async () => {
+  try {
+    await navigator.clipboard.writeText(byId('stub').textContent.replaceAll('\n', '\r\n'));
+    byId('copy-stub').textContent = 'Copied';
+  } catch {                                       // not allowed: mark the text, so that Ctrl+C copies it
+    getSelection().selectAllChildren(byId('stub'));
+    byId('copy-stub').textContent = 'Press Ctrl+C';
+  }
+  setTimeout(() => { byId('copy-stub').textContent = 'Copy'; }, 2000);
 });
 
 function setOpenFile(file, text) {
