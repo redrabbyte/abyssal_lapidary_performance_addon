@@ -2,6 +2,8 @@
 
 I have an old Surface Pro 2 from 2013. It can play Dota 2 (or could, at one point), so surely it should be able to run a game about breaking rocks.
 
+[Abyssal Lapidary on Steam](https://store.steampowered.com/app/3797790/Abyssal_Lapidary/)
+
 So I (Claude) optimized the hell out of its settings and added a DX11 library that improves and sometimes outright replaces some of the game's algorithms.
 
 On my system the frame rate went from 6-10 fps to 37-50 fps, depending on the scene. Test system: i5-4300U, Intel HD Graphics 4400, Windows 10. Game settings: 1280x720 fullscreen on a 1920x1080 display, 60% 3D resolution (the 3D scene is rendered at 768x432), quality at Low.
