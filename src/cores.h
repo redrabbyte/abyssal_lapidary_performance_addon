@@ -1,4 +1,5 @@
-// Core split (cpu_own_core_for_drawing=1). The drawing thread gets one real core for itself (both of its logical halves), all other threads of the game share the remaining ones.
+// Core split (cpu_own_core_for_drawing=1). The drawing thread gets one real core for itself (both of its logical halves), all other threads of the game share the remaining ones,
+// except those that compute gems (gems.h).
 // Done with Windows' CPU sets: one call for the whole process, which also covers threads that start later, and one for the drawing thread. Can be switched at any time.
 // Included by main.c before engine.h.
 static int g_coreOn, g_coreState;                // g_coreWant: main.c; state 0: not looked up, 1: ready, -1: not available
@@ -8,6 +9,7 @@ static u64 g_coreOwnMask;                        // logical processors of the dr
 typedef BOOL (WINAPI *CoreInfoFn)(PSYSTEM_CPU_SET_INFORMATION, ULONG, PULONG, HANDLE, ULONG);
 typedef BOOL (WINAPI *CoreSetFn)(HANDLE, const ULONG *, ULONG);
 static CoreSetFn g_coreProc, g_coreThread;
+static void gemCores(void);                     // the threads that compute gems may still use all cores (gems.h)
 
 static void coreFind(void) {
     HMODULE k = GetModuleHandleA("kernel32.dll");
@@ -35,6 +37,7 @@ static void coreSet(int on) {                    // only on the drawing thread
     if (on == g_coreOn && (!on || t == g_coreTid)) return;
     if (g_coreTid && g_coreTid != t) { HANDLE h = OpenThread(THREAD_SET_LIMITED_INFORMATION, FALSE, g_coreTid); if (h) { g_coreThread(h, NULL, 0); CloseHandle(h); } }
     BOOL a = g_coreThread(GetCurrentThread(), on ? g_coreOwn : NULL, on ? g_coreOwnN : 0), b = g_coreProc(GetCurrentProcess(), on ? g_coreRest : NULL, on ? g_coreRestN : 0);
-    if (!a || !b) { logf_("Core split: Windows refused (%lu)", GetLastError()); g_coreThread(GetCurrentThread(), NULL, 0); g_coreProc(GetCurrentProcess(), NULL, 0); g_coreState = -1; g_coreOn = 0; return; }
+    if (!a || !b) { logf_("Core split: Windows refused (%lu)", GetLastError()); g_coreThread(GetCurrentThread(), NULL, 0); g_coreProc(GetCurrentProcess(), NULL, 0); g_coreState = -1; g_coreOn = 0; gemCores(); return; }
     g_coreOn = on; g_coreTid = on ? t : 0;
+    gemCores();
 }

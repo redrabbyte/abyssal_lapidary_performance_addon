@@ -291,8 +291,13 @@ cpu_reuse_settings_buffers_in_place=0
 cpu_reuse_particle_buffers=1
 ; answer the driver's question for the Windows version from memory
 cpu_remember_windows_version=1
-; one processor core only for the drawing thread
+; one processor core only for the drawing thread; the threads that compute gems and ore may use it, too
 cpu_own_core_for_drawing=1
+; more threads that compute gems and ore, count: at least that many, never more than the processor has. From the next loading of a save on
+cpu_more_gem_threads=1
+cpu_more_gem_threads_count=4
+; build, place of their number in the program. After a game update it is searched
+cpu_more_gem_threads_address=2f99cbcf, 4b472c4
 ; no extra sending after each portion of freeze_monitor
 cpu_no_extra_flush=1
 
@@ -643,8 +648,15 @@ const GROUPS = [
       },
       {
         name: 'cpu_own_core_for_drawing', title: 'Own processor core for drawing', device: 'fewCores', parts: ['CPU'],
-        text: 'The thread that sends the drawing work gets one processor core for itself. All other threads of the game share the rest.',
+        text: 'The thread that sends the drawing work gets one processor core for itself. The other threads of the game share the rest. Only those that compute the shapes of gems and ore may use all cores, or gems would appear more slowly after loading a save.',
         picture: 'Same picture.',
+      },
+      {
+        name: 'cpu_more_gem_threads', title: 'Load gems faster', device: 'all', parts: ['CPU'],
+        savesText: 'Nothing per frame, only waiting time after loading a save.',
+        text: 'After loading a save, the game computes the shape of every gem again, and only two threads do that. This gives it more. On a processor with two cores, the inventory was complete after 9 instead of 13 seconds with four threads, but the game stutters more until then. Chiseling stays as smooth as before. A change takes effect the next time a save is loaded.',
+        picture: 'Same picture. Gems appear sooner.',
+        numbers: [{ name: 'cpu_more_gem_threads_count', title: 'Threads at least', min: 2, max: 16 }],
       },
       {
         name: 'cpu_remember_windows_version', title: 'Remember the Windows version', device: 'intel', parts: ['CPU'],

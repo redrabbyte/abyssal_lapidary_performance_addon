@@ -61,6 +61,7 @@ static int spKnown(u64 h);
 static void spNew(void);
 static int idGhost(u64 h);
 static int g_fixReset, g_coreWant, g_coreUse;    // cores.h; Use: right now; fixReset: the fast light starts afresh
+static int g_gemMore, g_gemCount = 4, g_gemHeld;  // threads that compute gems (gems.h); held: the debug DLL decides
 static u64 g_bxVs; static int g_bxWant, g_bxEvery, g_bxUse, g_bxOn, g_bxWait;     // tests for hidden objects in groups (boxes.h)
 static int g_mgWant, g_mgOn, g_mgMin, g_mgPs, g_mgNow;    // equal small models in one draw (merge.h); g_mgPs: the pixel shader that is set is one of them; g_mgNow: such a draw is being sent
 static int g_noteCb;                             // the contents of settings buffers are needed by one of the options (notes.h)
@@ -104,6 +105,7 @@ static struct { const char *key; int otherwise, *now, *want, late, on, off, used
     { "cpu_reuse_particle_buffers", 0, &g_rbOn, &g_rbWant, 1, 1, 0, 0, 0 },
     { "cpu_remember_windows_version", 0, &g_vvOn, &g_vvWant, 1, 1, 0, 0, 0 },
     { "cpu_own_core_for_drawing", 0, &g_coreUse, &g_coreWant, 1, 1, 0, 0, 0 },
+    { "cpu_more_gem_threads", 0, &g_gemMore, NULL, 0, 1, 0, 0, 0 },
     EN("engine_simpler_models", EN_MODELS), EN("engine_no_nis_upscaler", EN_NIS), EN("engine_no_antialiasing", EN_AA), EN("engine_no_bloom", EN_BLOOM), EN("engine_no_clouds", EN_CLOUDS),
     EN("engine_no_contact_shadows", EN_CONTACT), EN("engine_no_distance_field_shading", EN_DFAO), EN("engine_no_lumen_reflections", EN_REFLECTION), EN("engine_no_menu_blur", EN_BLUR), EN("engine_no_timing_log", EN_TIMING),
     EN("engine_skip_hidden_objects", EN_HIDDEN) };
@@ -201,8 +203,10 @@ static void noteBuffer(ID3D11Buffer *b, const void *data) { Note *n = g_noteCb ?
 #include "pool.h"
 static struct { ID3D11Buffer *b; UINT first; } g_psCb[14];   // settings the game has set for pixel shaders; kept alive by being set
 #include "cores.h"
+static void gemSettle(void);
 static void enWish(void);
 #include "engine.h"
+#include "gems.h"
 #include "uploads.h"
 static int isBackBuffer(ID3D11Resource *r) {
     IDXGIResource *x = NULL;
@@ -287,7 +291,7 @@ static int pre(void *c, u32 type, u32 a, u32 b, u32 cc) {
     int cap = draw && g_capEvery > 1 ? capIndex(g_rtw, g_rth, g_rtfmt) : -1;
     if (cap >= 0) {
         g_capSeen[cap] = 1;
-        if (g_capSkip[cap]) { g_capDraws[cap]++; return 1; }
+        if (g_capSkip[cap]) { g_capDraws[cap]++; if (D.left) D.left(type, a, b, cc); return 1; }
     }
     if (draw && !g_fxOn && isFx(g_ps) && copyInstead()) { if (g_recording) D.dirty(g_rtRes); g_lastRt = g_rtRes; return 1; }
     int skip = (compute && g_skCS) || (draw && (g_skVS || g_skPS)) || (INDIRECT(type) && (inSkip(g_ps) || inSkip(g_vs)));
@@ -407,7 +411,7 @@ static void STDMETHODCALLTYPE hDrawInstancedIndirect(Ctx *c, ID3D11Buffer *b, UI
 // Models that wait to be bent: something reads or changes their buffers.
 #define SKTOUCH(c, r) if (SK.waiting && mine(c)) skinTouch(r);
 #define FLD(c, r) if (g_recording && mine(c)) D.dirty((ID3D11Resource *)(r));   // contents change without a recorded job
-#define SKCOPY(c, d, s) FLD(c, d) if (mine(c)) spoil(d); if (XT.nAlias && mine(c)) xCopy(d, s); STONEWROTE(c, d) if (g_skLive && mine(c)) { skinUse(s); skinCopyTo(d); skinTouch(d); } if (g_obWant && mine(c)) objSpoil(d);
+#define SKCOPY(c, d, s) FLD(c, d) if (D.copied && mine(c)) D.copied(d, s); if (mine(c)) spoil(d); if (XT.nAlias && mine(c)) xCopy(d, s); STONEWROTE(c, d) if (g_skLive && mine(c)) { skinUse(s); skinCopyTo(d); skinTouch(d); } if (g_obWant && mine(c)) objSpoil(d);
 static void STDMETHODCALLTYPE hIASetVB(Ctx *c, UINT s, UINT n, ID3D11Buffer *const *b, const UINT *st, const UINT *o) { if (g_skLive && mine(c)) for (UINT i = 0; b && i < n; i++) if (b[i]) skinUseVB(b[i]); if (g_obWant && mine(c)) objVB(s, n, b, st, o); RV(c)->IASetVertexBuffers(RC(c), s, n, b, st, o); }
 static void STDMETHODCALLTYPE hVSSetSRV(Ctx *c, UINT s, UINT n, ID3D11ShaderResourceView *const *v) { if (g_skLive && mine(c)) for (UINT i = 0; v && i < n; i++) skinUseVS((ID3D11View *)v[i]); if (g_obWant && s < 3 && mine(c)) objSRV(s, n, v); RV(c)->VSSetShaderResources(RC(c), s, n, v); }
 static void STDMETHODCALLTYPE hCSSetSRV(Ctx *c, UINT s, UINT n, ID3D11ShaderResourceView *const *v) { if (g_skLive && mine(c)) for (UINT i = 0; v && i < n; i++) skinUseCS((ID3D11View *)v[i]); RV(c)->CSSetShaderResources(RC(c), s, n, v); }
@@ -444,7 +448,7 @@ static void STDMETHODCALLTYPE hClearUAVF(Ctx *c, ID3D11UnorderedAccessView *v, c
 static void STDMETHODCALLTYPE hClearDSV(Ctx *c, ID3D11DepthStencilView *v, UINT fl, FLOAT d, UINT8 s) { if (keepCapture(c, v)) return; if (g_recording) D.clear((ID3D11View *)v, NULL, fl, d, s); JOB(c, CLEARDSV, fl, 0, 0, RV(c)->ClearDepthStencilView(RC(c), v, fl, d, s)); }
 static void STDMETHODCALLTYPE hGenerateMips(Ctx *c, ID3D11ShaderResourceView *v) { if (g_recording && mine(c)) D.dirtyView((ID3D11View *)v); JOB(c, GENMIPS, 0, 0, 0, RV(c)->GenerateMips(RC(c), v)); }
 static void STDMETHODCALLTYPE hResolve(Ctx *c, ID3D11Resource *d, UINT ds, ID3D11Resource *s, UINT ss, DXGI_FORMAT f) { FLD(c, d) JOB(c, RESOLVE, ds, ss, f, RV(c)->ResolveSubresource(RC(c), d, ds, s, ss, f)); }
-static HRESULT STDMETHODCALLTYPE hMap(Ctx *c, ID3D11Resource *r, UINT s, D3D11_MAP t, UINT f, D3D11_MAPPED_SUBRESOURCE *m) { int in_ = enter(c); STONEWROTE(c, r) if (g_skLive && r && mine(c) && skinMap(r, s, t, m)) { LEAVE(in_); return S_OK; } Note *k_ = r && mine(c) && g_noteCb ? noteRes(r) : NULL; if (!NOTE_CB(k_)) k_ = NULL; if (!k_) { SKTOUCH(c, r) } if (g_pbPending && mine(c)) poolApply(); if (B.n && mine(c)) batchTouch(r); LONG64 q = tick(); HRESULT h = RV(c)->Map(RC(c), r, s, t, f, m); if (D.mapped && mine(c)) D.mapped(q); if (k_ && m && SUCCEEDED(h)) { noteMapped(r, k_, t, m->pData); } if (g_obWant && r && m && SUCCEEDED(h) && mine(c)) objSpoil(r); LEAVE(in_); return h; }
+static HRESULT STDMETHODCALLTYPE hMap(Ctx *c, ID3D11Resource *r, UINT s, D3D11_MAP t, UINT f, D3D11_MAPPED_SUBRESOURCE *m) { int in_ = enter(c); STONEWROTE(c, r) if (g_skLive && r && mine(c) && skinMap(r, s, t, m)) { LEAVE(in_); return S_OK; } Note *k_ = r && mine(c) && g_noteCb ? noteRes(r) : NULL; if (!NOTE_CB(k_)) k_ = NULL; if (!k_) { SKTOUCH(c, r) } if (g_pbPending && mine(c)) poolApply(); if (B.n && mine(c)) batchTouch(r); LONG64 q = tick(); HRESULT h = RV(c)->Map(RC(c), r, s, t, f, m); if (D.mapped && mine(c)) D.mapped(r, t, q); if (k_ && m && SUCCEEDED(h)) { noteMapped(r, k_, t, m->pData); } if (g_obWant && r && m && SUCCEEDED(h) && mine(c)) objSpoil(r); LEAVE(in_); return h; }
 static void STDMETHODCALLTYPE hUpdateSubresource1(Ctx *c, ID3D11Resource *d, UINT ds, const D3D11_BOX *b, const void *p, UINT rp, UINT dp, UINT f) { FLD(c, d) int cb_ = 0; if (mine(c)) { if (seeWrite(d, b, p, &cb_)) return; if (g_pbPending) poolApply(); } ID3D11DeviceContext1 *r = (ID3D11DeviceContext1 *)RC(c); if (D.upload && mine(c) && D.upload(d, ds, b, p, rp, dp)) { JOB(c, UPDATE, ds, 0, rp, if (!g_fuOn || f || !upFast(d, b, p)) r->lpVtbl->UpdateSubresource1(r, d, ds, b, p, rp, dp, f)); return; } if (cb_ || !g_fuOn || f || !mine(c) || !upFast(d, b, p)) r->lpVtbl->UpdateSubresource1(r, d, ds, b, p, rp, dp, f); }
 static void STDMETHODCALLTYPE hCopySubresourceRegion1(Ctx *c, ID3D11Resource *d, UINT ds, UINT x, UINT y, UINT z, ID3D11Resource *s, UINT ss, const D3D11_BOX *b, UINT f) { SKCOPY(c, d, s) if (g_pbPending && mine(c)) poolApply(); if (B.n && mine(c)) batchFlush(); ID3D11DeviceContext1 *r = (ID3D11DeviceContext1 *)RC(c); r->lpVtbl->CopySubresourceRegion1(r, d, ds, x, y, z, s, ss, b, f); }
 static HRESULT STDMETHODCALLTYPE hGetData(Ctx *c, ID3D11Asynchronous *a, void *p, UINT n, UINT f) {
@@ -561,14 +565,15 @@ static void STDMETHODCALLTYPE hClearState(Ctx *c) { if (mine(c)) { g_vs = g_ps =
 #include "merge.h"
 #include "settings.h"
 // ---------- hooks: shader creation ----------
-static u64 noteShader(ID3D11DeviceChild *s, const void *code, SIZE_T len, char kind) {
+static LONG64 shaderTick(void) { return D.shader ? qpc() : 0; }
+static u64 noteShader(ID3D11DeviceChild *s, const void *code, SIZE_T len, char kind, LONG64 since) {
     u64 h = 0;
     if (len >= 20 && !memcmp(code, "DXBC", 4)) memcpy(&h, (const char *)code + 4, 8);
     if (!h) {
         h = 1469598103934665603ull;
         for (SIZE_T i = 0; i < len; i++) h = (h ^ ((const uint8_t *)code)[i]) * 1099511628211ull;
     }
-    if (D.shader) D.shader(h, code, len, kind);
+    if (D.shader) D.shader(h, code, len, kind, since);
     h = rcSee(h, code, len, kind);                // the old name, when it is a shader we know in a new version of the game
     ID3D11DeviceChild_SetPrivateData(s, &GUID_ShaderHash, sizeof h, &h);
     { Note *k = noteFind(s); if (!k) k = noteNew(s, NOTE_SHADER); if (k) k->hash = h; }
@@ -576,13 +581,15 @@ static u64 noteShader(ID3D11DeviceChild *s, const void *code, SIZE_T len, char k
 }
 #define MAKER(Name, Type, kind) \
     static HRESULT STDMETHODCALLTYPE h##Name(ID3D11Device *d, const void *p, SIZE_T n, ID3D11ClassLinkage *l, Type **o) { \
+        LONG64 q = shaderTick(); \
         HRESULT r = OD.Name((ID3D11Device3 *)d, p, n, l, o); \
-        if (SUCCEEDED(r) && o && *o) noteShader((ID3D11DeviceChild *)*o, p, n, kind); \
+        if (SUCCEEDED(r) && o && *o) noteShader((ID3D11DeviceChild *)*o, p, n, kind, q); \
         return r; }
 MAKER(CreateVertexShader, ID3D11VertexShader, 'v')
 static HRESULT STDMETHODCALLTYPE hCreatePixelShader(ID3D11Device *d, const void *p, SIZE_T n, ID3D11ClassLinkage *l, ID3D11PixelShader **o) {
+    LONG64 q = shaderTick();
     HRESULT r = OD.CreatePixelShader((ID3D11Device3 *)d, p, n, l, o);
-    if (SUCCEEDED(r) && o && *o) { u64 h = noteShader((ID3D11DeviceChild *)*o, p, n, 'p'); if (ptHas(h)) ptSee(h, p, n); if (g_mgWant) mgShader(h, p, n); }
+    if (SUCCEEDED(r) && o && *o) { u64 h = noteShader((ID3D11DeviceChild *)*o, p, n, 'p', q); if (ptHas(h)) ptSee(h, p, n); if (g_mgWant) mgShader(h, p, n); }
     return r;
 }
 MAKER(CreateGeometryShader, ID3D11GeometryShader, 'g')
@@ -607,6 +614,12 @@ static HRESULT STDMETHODCALLTYPE hCreateInputLayout(ID3D11Device *d, const D3D11
     if (D.layout && SUCCEEDED(r) && o && *o) D.layout(p, n, *o);
     return r;
 }
+static HRESULT STDMETHODCALLTYPE hCreateTexture2D(ID3D11Device *d, const D3D11_TEXTURE2D_DESC *t, const D3D11_SUBRESOURCE_DATA *init, ID3D11Texture2D **o) {   // only the debug DLL wants to know
+    LONG64 q = D.picture ? qpc() : 0;
+    HRESULT r = OD.CreateTexture2D((ID3D11Device3 *)d, t, init, o);
+    if (D.picture && SUCCEEDED(r) && t && o && *o) D.picture(t, init != NULL, *o, q);
+    return r;
+}
 
 // ---------- installing the hooks ----------
 typedef struct { size_t off; void *fn; } Hook;
@@ -628,7 +641,7 @@ static const Hook kCtx[] = {
 #define H(m, f) { offsetof(ID3D11Device3Vtbl, m) / sizeof(void *), (void *)f }
 static const Hook kDev[] = { H(CreateVertexShader, hCreateVertexShader), H(CreatePixelShader, hCreatePixelShader),
     H(CreateGeometryShader, hCreateGeometryShader), H(CreateComputeShader, hCreateComputeShader),
-    H(CreateBuffer, hCreateBuffer), H(CreateInputLayout, hCreateInputLayout), H(CreateQuery, hCreateQuery),
+    H(CreateBuffer, hCreateBuffer), H(CreateTexture2D, hCreateTexture2D), H(CreateInputLayout, hCreateInputLayout), H(CreateQuery, hCreateQuery),
     H(GetImmediateContext, hGetImmediateContext), H(GetImmediateContext1, hGetImmediateContext1),
     H(GetImmediateContext2, hGetImmediateContext2), H(GetImmediateContext3, hGetImmediateContext3) };
 
@@ -661,7 +674,7 @@ static const DbgHost kHost = { DEBUG_API, sizeof(DbgHost), g_dir, g_ini,
 #define X(t, n, a) &n,
     SHARED(X)
 #undef X
-    objOff, optionSet, optionsDone, label };
+    objOff, optionSet, optionsDone, label, gemTest };
 static void debugLoad(void) {
     char path[MAX_PATH + 32];
     HMODULE me;
@@ -684,6 +697,7 @@ static DWORD WINAPI watch(LPVOID unused) {
     int stalled = 0, dead = 0, repatched = 0;
     for (;;) {
         Sleep(4);
+        gemLook();
         EnterCriticalSection(&g_stateLock);
         if (g_dev && g_ctx4 && now() > nextPatch) {
             int n = patch(g_dev, kDev, sizeof kDev / sizeof *kDev, (void **)&OD);
@@ -790,7 +804,6 @@ BOOL WINAPI DllMain(HINSTANCE h, DWORD why, LPVOID x) {
     (void)x;
     if (why == DLL_PROCESS_ATTACH) {
         g_self = h;
-        DisableThreadLibraryCalls(h);
         InitializeCriticalSection(&g_stateLock);
         QueryPerformanceFrequency(&g_freq);
         QueryPerformanceCounter(&g_start);
@@ -800,6 +813,6 @@ BOOL WINAPI DllMain(HINSTANCE h, DWORD why, LPVOID x) {
         g_realDll = LoadLibraryW(p);
         if (!g_realDll) return FALSE;
         for (int i = 0; i < g_exportCount; i++) g_real[i] = (void *)GetProcAddress(g_realDll, g_exportNames[i]);
-    } else if (why == DLL_PROCESS_DETACH) NT.off = 1;
+    } else if (why == DLL_THREAD_ATTACH) gemNewThread(); else if (why == DLL_PROCESS_DETACH) NT.off = 1;
     return TRUE;
 }

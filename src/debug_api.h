@@ -9,7 +9,7 @@
 #include <stdint.h>
 typedef uint64_t u64;
 typedef uint32_t u32;
-#define DEBUG_API 3
+#define DEBUG_API 5
 
 // Kinds of jobs for the graphics chip.
 enum { DRAW, DRAWIDX, DRAWINST, DRAWIDXINST, DRAWAUTO, DRAWIDXIND, DRAWIND, DISPATCH, DISPATCHIND, COPYREG, COPYRES,
@@ -27,7 +27,7 @@ typedef struct { u32 type, a, b, c; u64 ps, cs; u32 w, h, fmt; } OwnJob;
     /* the device and what the game has set */ \
     X(ID3D11Device3 *, g_dev, ) X(ID3D11DeviceContext *, g_ctx, ) X(ID3D11DeviceContext4 *, g_ctx4, ) X(ID3D11Device3Vtbl, OD, ) \
     X(u64, g_vs, ) X(u64, g_ps, ) X(u64, g_gs, ) X(u64, g_cs, ) X(u32, g_rtw, ) X(u32, g_rth, ) X(u32, g_rtfmt, ) X(u32, g_nrt, ) X(u32, g_hasDs, ) \
-    X(ID3D11RenderTargetView *, g_backView, ) X(int, g_drawBase, ) X(UINT, g_drawFirstInst, ) \
+    X(ID3D11RenderTargetView *, g_backView, ) X(void *, g_rtRes, ) X(int, g_drawBase, ) X(UINT, g_drawFirstInst, ) \
     /* where we are: jobs, frames, freeze markers */ \
     X(u64, g_seq, ) X(u64, g_frame, ) X(u64, g_frameSeq, ) X(volatile LONG64, g_marker, ) X(LARGE_INTEGER, g_freq, ) X(LARGE_INTEGER, g_start, ) \
     /* wishes of the debug DLL: look 1: call look(), 2: also don't combine draws; seeAll: also report writes to settings buffers; recording: whole frames; keep256: draw pictures of 256x256 always */ \
@@ -61,12 +61,14 @@ typedef struct {
     int (*optionSet)(const char *key, int on);     // an option (NULL: all): off, or as set; 0: unknown, or off in the settings. Then optionsDone (toggle.h)
     void (*optionsDone)(void);
     void (*label)(const char *text, const FLOAT color[4]);
+    int (*gemTest)(int cores, int threads);                // threads that compute gems (gems.h): may they use the drawing core; how many at least, from the next load on. 0: that number can't be changed
 } DbgHost;
 
 typedef struct {
     void (*log)(const char *fmt, va_list a);
     void (*device)(void);                                                       // a new device was taken over
-    void (*shader)(u64 hash, const void *code, size_t len, char kind);          // the game made a shader; any thread
+    void (*shader)(u64 hash, const void *code, size_t len, char kind, LONG64 since);   // the game made a shader; any thread
+    void (*picture)(const D3D11_TEXTURE2D_DESC *d, int filled, ID3D11Texture2D *t, LONG64 since);   // and a texture; any thread
     void (*layout)(const D3D11_INPUT_ELEMENT_DESC *p, UINT n, ID3D11InputLayout *l);
     int (*enter)(void); void (*leave)(void);                                    // around calls that use the context
     void (*look)(u32 type, u32 a, u32 b, u32 c);                                // a job of the game, before the add-on changes anything; only with g_look
@@ -76,7 +78,9 @@ typedef struct {
     void (*own)(const OwnJob *j); void (*ownEnd)(void);                         // the same for a job of the add-on
     void (*indirect)(int skipped);
     void (*marker)(LONG64 since);                                               // a freeze marker was sent; since: when that began
-    void (*mapped)(LONG64 since);
+    void (*mapped)(ID3D11Resource *r, D3D11_MAP kind, LONG64 since);
+    void (*left)(u32 type, u32 a, u32 b, u32 c);                                // a draw of a second view was left out (visual_second_view_less_often)
+    void (*copied)(ID3D11Resource *to, ID3D11Resource *from);
     void (*asked)(ID3D11Asynchronous *a, HRESULT r, LONG64 since);              // the game asked for a result of the chip
     int (*upload)(ID3D11Resource *r, u32 sub, const D3D11_BOX *b, const void *p, u32 row, u32 depth);   // 1: wants to time it
     void (*lights)(ID3D11Buffer **cb, const UINT *first, int n);                // the lights of the fast light, before they are drawn

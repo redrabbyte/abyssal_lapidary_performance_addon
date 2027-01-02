@@ -8,9 +8,9 @@ typedef struct {                                 // everything the file says; co
     int monitor, every, stallMs, guard, fineTransparent;
     int capEvery, capSizes, capSize[CAPS], fxCount, restSkips;
     u64 fx[16], restSkip[DUSTMAX];
-    int bxWant, bxEvery, bxWait, mgMin, rfSpecial, pbInPlace, toggleSecs, reloadSecs, enScale;
+    int bxWant, bxEvery, bxWait, mgMin, rfSpecial, pbInPlace, toggleSecs, reloadSecs, enScale, gemCount;
 } Values;
-typedef struct { u64 light, bxVs, restPs[RESTMAX], mgPs[MG_PS]; u32 en[2]; int restCount, mgCount; } StartValues;     // places in the game: only used from the start
+typedef struct { u64 light, bxVs, restPs[RESTMAX], mgPs[MG_PS]; u32 en[2], gem[2]; int restCount, mgCount; } StartValues;     // places in the game: only used from the start
 typedef struct {
     Values v; StartValues s;
     u64 skip[64]; int skips;                     // shaders that are never used
@@ -99,6 +99,7 @@ static void settingsRead(Settings *s) {          // s: all zeros
     v->reloadSecs = cfg("settings_reload_seconds", 5); if (v->reloadSecs < 0) v->reloadSecs = 0;
 
     v->enScale = cfg("engine_simpler_models_scale", 8); if (v->enScale < 1 || v->enScale > 20) v->enScale = 8;
+    v->gemCount = cfg("cpu_more_gem_threads_count", 4); if (v->gemCount < 2 || v->gemCount > 16) v->gemCount = 4;
 
     // Places in the game
     hexList("light_all_in_one_pass_shader", "", &s->s.light, 0, 1);
@@ -107,6 +108,8 @@ static void settingsRead(Settings *s) {          // s: all zeros
     s->s.mgCount = hexList("model_merge_equal_stones_shaders", "", s->s.mgPs, 0, MG_PS);
     cfgText("engine_address", "", buf, sizeof buf);                 // build, function that makes the engine's list of variables (hex)
     if (sscanf(buf, "%x , %x", &s->s.en[0], &s->s.en[1]) != 2) s->s.en[0] = 0;
+    cfgText("cpu_more_gem_threads_address", "2f99cbcf, 4b472c4", buf, sizeof buf);   // build, place of the number of threads (hex)
+    if (sscanf(buf, "%x , %x", &s->s.gem[0], &s->s.gem[1]) != 2) s->s.gem[0] = 0;
 }
 
 static int optionPossible(int i, const Values *v) {
@@ -153,7 +156,7 @@ static void settingsUse(const Settings *s, int first) {
     g_bxWant = v->bxWant; g_bxEvery = v->bxEvery; g_bxWait = v->bxWait;
     g_mgMin = v->mgMin; g_rfSpecial = v->rfSpecial; g_pbInPlace = v->pbInPlace;
     g_toggleSecs = v->toggleSecs; g_reloadSecs = v->reloadSecs;
-    g_enScale = v->enScale;
+    g_enScale = v->enScale; g_gemCount = v->gemCount;
     if (place && !first) poolPlace();
     int vv = g_vvWant;
     g_toggles = 0;
@@ -251,8 +254,11 @@ static void setup(void) {
     if (vars) g_enThread = mainThread();
     settingsUse(s, 1);
 
+    gemFind((uint8_t *)GetModuleHandleA(NULL), s->s.gem[0], s->s.gem[1]);
     debugLoad();
     if (s->say) logf_("%s", s->say);
+    if (*g_gemSays) logf_("Gem threads: %s", g_gemSays);
+    gemSettle();
     free(s);
     logf_("Engine settings: %d of %d variables found%s%s", vars, EN_N, *g_enSays ? "; " : "", g_enSays);
     enWish();                                    // usually on the main thread already, before the engine draws anything

@@ -178,5 +178,6 @@ static void enWish(void) {
 // On the drawing thread, every few seconds: the engine may have set its values again, and another thread may be drawing now.
 static void settle(void) {
     if (g_coreWant) coreSet(g_coreUse);
+    gemSettle();
     enWish();
 }
